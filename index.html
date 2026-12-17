@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>말랑통</title>
+<meta name="claude:search" content="말랑통은 브라우저에서 하는 말랑한 덩어리 합치기 물리 퍼즐 게임이다. 통 위쪽 줄로 숫자 조각이 하나씩 들어오고, 조각을 끌어 겨눈 뒤 놓으면 그 방향으로 던져진다. 같은 숫자끼리 닿으면 두 배 숫자의 더 큰 덩어리로 합쳐지고, 덩어리는 젤리처럼 눌리며 통 바닥에 쌓인다. 노란 바탕에 짙은 유리통, 얼굴 달린 사탕색 덩어리. 머지 퍼즐 장르.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#ffcf3f;--ink:#2a1f3d;--jar:#1f2a44}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Jua,system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr);padding-bottom:12px;overflow:hidden}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px;padding:12px 16px;max-width:720px;width:100%;margin:0 auto}
+#again{width:44px;padding:0;display:grid;place-items:center;margin-left:auto}
+.stat{display:grid;line-height:1.05}
+.stat span{font-size:13px;opacity:.7}
+.stat b{font-size:30px;font-weight:400}
+button{font:inherit;font-size:17px;min-height:44px;padding:0 20px;border:0;border-radius:22px;background:var(--ink);color:var(--bg);cursor:pointer}
+button:focus-visible,#cv:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+main{position:relative;display:grid;place-items:center;min-height:0;overflow:hidden}
+#cv{display:block;touch-action:none}
+#over{position:absolute;inset:0;display:none;place-items:center;background:#ffcf3fcc}
+#over.on{display:grid}
+#over div{text-align:center;background:var(--jar);color:#fff;padding:28px 40px;border-radius:28px}
+#over h2{margin:0 0 6px;font-size:44px;line-height:1.05;font-weight:400;color:var(--bg)}
+#over p{margin:0 0 18px;font-size:20px}
+#over button{background:var(--bg);color:var(--ink)}
+</style>
+</head>
+<body>
+<header>
+  <div class="stat"><span>점수</span><b id="score">0</b></div>
+  <div class="stat"><span>최고</span><b id="best">0</b></div>
+  <button id="again" aria-label="새 판" title="새 판"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
+</header>
+<main>
+  <canvas id="cv" tabindex="0" aria-label="게임 화면. 좌우 화살표로 조각을 고르고 스페이스로 떨어뜨린다."></canvas>
+  <div id="over" role="dialog" aria-modal="true" aria-labelledby="ot"><div><h2 id="ot">꽉 찼다!</h2><p>점수 <b id="final">0</b></p><button id="retry">다시 하기</button></div></div>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('cv'),g=cv.getContext('2d'),main=document.querySelector('main');
+// world 402 x 615 (was 600 x 860; smaller jar = harder, fills faster); jar interior X0..X1, floor Y1, rounded bottom corners CR; shelf line SY
+const W=402,H=615,X0=26,X1=376,Y1=587,CR=80,TOPY=16,SY=78,DL=168,N=20,TAU=Math.PI*2;
+const GRAV=750,UP=420,STEP=1/360,BOUNCE=.42,WOB=.994,GRACE=1.5,LIMIT=2.5,SHELF=4,ZONE=132,FLY=.4,GAP=.16; // GAP: seconds between chained merges
+// states: shelf = waiting on the top line, fly = just thrown (near weightless), free = falling into the jar
+const KE=.5,KA=.05; // edge / pressure stiffness per substep: lower = squishier
+const COLS=['#ff9ecd','#7ee0c3','#ffe066','#7ab8ff','#ff8a5b','#b69cff','#5fe08a','#ff5d73','#4fd1e8','#f4f1ea','#ffb3e6','#c8ff6b'];
+const col=k=>COLS[k%COLS.length],rad=k=>20*1.165**k /* growth per level: 2048 fills ~1/4 of the space below the line */,val=k=>2**k;
+const pick=()=>[0,0,0,0,1,1,1,2,2,3][Math.random()*10|0];
+const gx=new Float32Array(N),gy=new Float32Array(N);
+const CX=(X0+X1)/2;
+let parts=[],rings=[],shake=0,mcd=0; // mcd: time until the next merge may fire, so chains go pop-pop-pop
+let blobs,pops,score,danger,over,spawnT,side=1,best=0,scale=1,acc=0;
+let held=null,hover=null,sel=0,px=0,py=0;
+try{best=+localStorage.getItem('mallang-tong-best')||0}catch(e){}
+
+function mk(cx,cy,k,r,vx,vy,s){
+  const b={k,s,R:r,Rt:rad(k),Rv:0,joy:0,hop:0,age:0,x:new Float32Array(N),y:new Float32Array(N),ox:new Float32Array(N),oy:new Float32Array(N)};
+  for(let i=0;i<N;i++){
+    const a=i/N*TAU;
+    b.x[i]=cx+Math.cos(a)*r;b.y[i]=cy+Math.sin(a)*r;
+    b.ox[i]=b.x[i]-vx*STEP;b.oy[i]=b.y[i]-vy*STEP;
+  }
+  box(b);return b;
+}
+const cen=b=>{let x=0,y=0;for(let i=0;i<N;i++){x+=b.x[i];y+=b.y[i]}return[x/N,y/N]};
+const vel=b=>{let x=0,y=0;for(let i=0;i<N;i++){x+=b.x[i]-b.ox[i];y+=b.y[i]-b.oy[i]}return[x/N/STEP,y/N/STEP]};
+function setVel(b,vx,vy){for(let i=0;i<N;i++){b.ox[i]=b.x[i]-vx*STEP;b.oy[i]=b.y[i]-vy*STEP}}
+function area(b){let s=0;for(let i=0;i<N;i++){const j=(i+1)%N;s+=b.x[i]*b.y[j]-b.x[j]*b.y[i]}return s/2}
+function box(b){
+  let a=1e9,c=1e9,d=-1e9,e=-1e9;
+  for(let i=0;i<N;i++){const x=b.x[i],y=b.y[i];if(x<a)a=x;if(x>d)d=x;if(y<c)c=y;if(y>e)e=y}
+  b.l=a;b.t=c;b.r=d;b.bt=e;
+}
+function inside(x,y,b){
+  if(x<b.l||x>b.r||y<b.t||y>b.bt)return false;
+  let c=false;
+  for(let i=0,j=N-1;i<N;j=i++){
+    const xi=b.x[i],yi=b.y[i],xj=b.x[j],yj=b.y[j];
+    if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c;
+  }
+  return c;
+}
+const shelf=()=>blobs.filter(b=>b.s==='shelf').sort((a,b)=>a.l-b.l);
+
+function reset(){
+  blobs=[];pops=[];parts=[];rings=[];shake=0;mcd=0;score=0;danger=0;over=false;spawnT=0;held=hover=null;sel=0;
+  $('over').classList.remove('on');hud();
+}
+function hud(){$('score').textContent=score;$('best').textContent=best}
+function save(){try{localStorage.setItem('mallang-tong-best',best)}catch(e){}}
+
+// new pieces enter through the chutes on both walls, taking turns, while the shelf has room
+function spawn(dt){
+  spawnT-=dt;
+  if(spawnT>0||shelf().length>=SHELF)return;
+  const k=pick(),r=rad(k);
+  const clear=s=>!blobs.some(b=>(s>0?b.r>X1-2.4*r:b.l<X0+2.4*r)&&b.t<SY+r&&b.bt>SY-r);
+  if(!clear(side))side=-side;
+  if(!clear(side))return;
+  blobs.push(mk(side>0?X1-r-2:X0+r+2,SY,k,r,-260*side,0,'shelf'));
+  side=-side;spawnT=.35;
+}
+
+// points of a pushed out of polygon b; returns true on contact
+function collide(a,b){
+  if(a.r<b.l||a.l>b.r||a.bt<b.t||a.t>b.bt)return false;
+  const wa=1/(a.R*a.R),wb=1/(b.R*b.R),sa=wa/(wa+wb),sb=wb/(wa+wb);
+  let hit=false;
+  for(let i=0;i<N;i++){
+    const x=a.x[i],y=a.y[i];
+    if(!inside(x,y,b))continue;
+    if(a.k===b.k)return true;
+    hit=true;
+    let bd=1e18,bj=0,bt=0,qx=0,qy=0;
+    for(let j=0;j<N;j++){
+      const j1=(j+1)%N,x0=b.x[j],y0=b.y[j],ex=b.x[j1]-x0,ey=b.y[j1]-y0;
+      const t=Math.max(0,Math.min(1,((x-x0)*ex+(y-y0)*ey)/(ex*ex+ey*ey||1)));
+      const cx=x0+ex*t,cy=y0+ey*t,d=(cx-x)**2+(cy-y)**2;
+      if(d<bd){bd=d;bj=j;bt=t;qx=cx;qy=cy}
+    }
+    // push out; moving the old positions by half keeps only half of the push as speed
+    const cx=qx-x,cy=qy-y,j1=(bj+1)%N,ea=sa*.5,e0=sb*(1-bt),e1=sb*bt;
+    a.x[i]+=cx*sa;a.y[i]+=cy*sa;a.ox[i]+=cx*ea;a.oy[i]+=cy*ea;
+    b.x[bj]-=cx*e0;b.y[bj]-=cy*e0;b.ox[bj]-=cx*e0*.5;b.oy[bj]-=cy*e0*.5;
+    b.x[j1]-=cx*e1;b.y[j1]-=cy*e1;b.ox[j1]-=cx*e1*.5;b.oy[j1]-=cy*e1*.5;
+  }
+  return hit;
+}
+
+// one piece absorbs the other and swells slowly (a fresh circle would overlap and kick its neighbours)
+function merge(a,b){
+  const[ax,ay]=cen(a),[bx,by]=cen(b),top=(ay+by)/2<ZONE; // merged up top = stays waiting
+  const keep=top?(Math.abs(ax-CX)<Math.abs(bx-CX)?a:b):(ay>by?a:b);
+  (keep===a?b:a).dead=true;
+  keep.k++;keep.Rt=rad(keep.k);keep.s=top?'shelf':'free';
+  if(top)keep.age=0;
+  score+=val(keep.k);if(score>best){best=score;save()}
+  const mx=(ax+bx)/2,my=(ay+by)/2;
+  hud();pops.push({x:mx,y:my,life:1,txt:'+'+val(keep.k)});
+  if(keep.k>11){ // two 2048s: both vanish in a big burst
+    keep.dead=true;const c=col(11);
+    for(let i=0;i<70;i++){const a=Math.random()*TAU,v=200+Math.random()*500;parts.push({x:mx,y:my,vx:Math.cos(a)*v,vy:Math.sin(a)*v-150,r:5+Math.random()*9,life:1,c})}
+    rings.push({x:mx,y:my,r:40,R:260,life:1,c},{x:mx,y:my,r:10,R:170,life:1,c:'#fff'});
+    shake=16;return;
+  }
+  // juice: puff up past the new size, hop, shove neighbours, burst of drops, ring, little shake, happy eyes
+  keep.Rv=keep.Rt*(4+Math.min(keep.k,8)*.4);keep.joy=.7;
+  if(!top){const[vx,vy]=vel(keep);setVel(keep,vx*.5,Math.min(vy,0)-260-keep.k*12);keep.hop=.3}
+  for(const o of blobs){
+    if(o===keep||o.dead||o.s!=='free')continue;
+    const[ox,oy]=cen(o),dx=ox-mx,dy=oy-my,d=Math.hypot(dx,dy)||1,reach=keep.Rt*2.4+o.R;
+    if(d<reach){const f=200*(1-d/reach),[vx,vy]=vel(o);setVel(o,vx+dx/d*f,vy+dy/d*f-f*.4);o.hop=.15}
+  }
+  const c=col(keep.k),n=10+keep.k*2;
+  for(let i=0;i<n;i++){const a=Math.random()*TAU,v=160+Math.random()*260;parts.push({x:mx,y:my,vx:Math.cos(a)*v,vy:Math.sin(a)*v-120,r:4+Math.random()*6,life:1,c})}
+  rings.push({x:mx,y:my,r:keep.Rt*.6,R:keep.Rt*1.9,life:1,c});
+  shake=Math.min(14,4+keep.k*1.2);
+}
+
+function step(h){
+  for(const b of blobs){
+    b.age+=h;
+    let ax=0,ay=GRAV,damp=.998;
+    if(b.s==='shelf'){ // shelf pull: slide to the middle, stay on the line
+      const[cx,cy]=cen(b),[vx,vy]=vel(b);
+      ax=Math.max(-520,Math.min(520,(CX-cx)*8))-vx*3;ay=(SY-cy)*70-vy*12;damp=1;
+    }else if(b.s==='fly'){ay=GRAV*.12;damp=.9995}
+    const X=b.x,Y=b.y,OX=b.ox,OY=b.oy,ah=ax*h*h,bh=ay*h*h;
+    let mx=0,my=0;
+    for(let i=0;i<N;i++){mx+=X[i]-OX[i];my+=Y[i]-OY[i]}
+    mx/=N;my/=N;
+    // ponytail: falling pieces may rise at most UP px/s so bounces stay small; a merge hop skips the cap for a moment
+    const lift=b.s==='free'&&!(b.hop>0)?Math.max(0,-UP*h-my):0;
+    for(let i=0;i<N;i++){ // WOB: how long the jelly keeps wobbling after a squish (lower = calmer)
+      const vx=(mx+(X[i]-OX[i]-mx)*WOB)*damp+ah,vy=(my+(Y[i]-OY[i]-my)*WOB)*damp+bh+lift;
+      OX[i]=X[i];OY[i]=Y[i];X[i]+=vx;Y[i]+=vy;
+    }
+    const L=2*b.R*Math.sin(Math.PI/N);
+    for(let i=0;i<N;i++){
+      const j=(i+1)%N,dx=X[j]-X[i],dy=Y[j]-Y[i],d=Math.hypot(dx,dy)||1e-6,c=(d-L)/d*.5*KE;
+      X[i]+=dx*c;Y[i]+=dy*c;X[j]-=dx*c;Y[j]-=dy*c;
+    }
+    let s=0;
+    for(let i=0;i<N;i++){
+      const p=(i+N-1)%N,n=(i+1)%N;
+      gx[i]=.5*(Y[n]-Y[p]);gy[i]=.5*(X[p]-X[n]);s+=gx[i]*gx[i]+gy[i]*gy[i];
+    }
+    const lam=(Math.PI*b.R*b.R-area(b))/(s||1)*KA;
+    for(let i=0;i<N;i++){X[i]+=lam*gx[i];Y[i]+=lam*gy[i]}
+    box(b);
+  }
+  let gone=false;mcd-=h;
+  // ponytail: O(n²) pair scan with box cull, fine for the ~40 blobs a jar holds
+  for(let i=0;i<blobs.length;i++)for(let j=i+1;j<blobs.length;j++){
+    const a=blobs[i],b=blobs[j];
+    if(a.dead||b.dead)continue;
+    const t1=collide(a,b),t2=collide(b,a);
+    if(a.k===b.k&&(t1||t2)&&mcd<=0){merge(a,b);gone=true;mcd=GAP}
+  }
+  if(gone){
+    blobs=blobs.filter(b=>!b.dead);
+    if(held&&held.dead)held=null;
+    if(hover&&hover.dead)hover=null;
+  }
+  for(const b of blobs){
+    const X=b.x,Y=b.y,OX=b.ox,OY=b.oy;
+    for(let i=0;i<N;i++){
+      // walls, ceiling and floor bounce; a slow touch on the floor (<180px/s) just rests, so piles settle
+      if(X[i]<X0){const v=X[i]-OX[i];X[i]=X0;OX[i]=X0+v*.45;OY[i]=Y[i]-(Y[i]-OY[i])*.85}
+      else if(X[i]>X1){const v=X[i]-OX[i];X[i]=X1;OX[i]=X1+v*.45;OY[i]=Y[i]-(Y[i]-OY[i])*.85}
+      if(Y[i]<TOPY){const v=Y[i]-OY[i];Y[i]=TOPY;OY[i]=TOPY+v*.25}
+      if(Y[i]>Y1){const v=Y[i]-OY[i];Y[i]=Y1;OY[i]=v>.5?Y1+v*BOUNCE:Y1;OX[i]=X[i]-(X[i]-OX[i])*.85}
+      if(Y[i]>Y1-CR&&(X[i]<X0+CR||X[i]>X1-CR)){
+        const cx=X[i]<X0+CR?X0+CR:X1-CR,cy=Y1-CR,dx=X[i]-cx,dy=Y[i]-cy,d=Math.hypot(dx,dy);
+        if(d>CR){X[i]=cx+dx/d*CR;Y[i]=cy+dy/d*CR}
+      }
+    }
+    box(b);
+  }
+}
+
+function toss(b,tx,ty){
+  const[cx,cy]=cen(b),dx=tx-cx,dy=ty-cy,d=Math.hypot(dx,dy);
+  const sp=Math.max(220,Math.min(1200,d*3.2));
+  b.s='fly';b.fly=0;b.age=0;
+  if(d<12)setVel(b,0,220);else setVel(b,dx/d*sp,dy/d*sp);
+}
+function end(){over=true;held=null;$('final').textContent=score;save();$('over').classList.add('on');$('retry').focus()}
+
+function face(cx,cy,r,k,joy){
+  g.fillStyle='rgba(255,255,255,.4)';g.beginPath();g.ellipse(cx-r*.38,cy-r*.45,r*.2,r*.11,-.6,0,TAU);g.fill();
+  const dx=px-cx,dy=py-cy,d=Math.hypot(dx,dy)||1,ox=dx/d*r*.04,oy=dy/d*r*.04,e=Math.max(1.8,r*.075);
+  g.fillStyle=g.strokeStyle='#1f2a44';
+  if(joy){g.lineWidth=Math.max(2,e*.9);g.lineCap='round';for(const s of[-1,1]){g.beginPath();g.arc(cx+s*r*.24,cy-r*.26,e*1.6,Math.PI*1.15,Math.PI*1.85);g.stroke()}}
+  else for(const s of[-1,1]){g.beginPath();g.arc(cx+s*r*.24+ox,cy-r*.3+oy,e,0,TAU);g.fill()}
+  g.font=`${Math.round(Math.max(13,r*.5))}px Jua, sans-serif`;
+  g.textAlign='center';g.textBaseline='middle';g.fillText(val(k),cx,cy+r*.14);
+}
+
+function draw(){
+  g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height);
+  const sx=shake>.3?(Math.random()-.5)*shake:0,sy=shake>.3?(Math.random()-.5)*shake:0;
+  g.setTransform(scale,0,0,scale,sx*scale,sy*scale);
+  // jar: straight walls, rounded bottom, chute on the right wall
+  g.beginPath();g.moveTo(X0-6,6);g.lineTo(X0-6,Y1-CR);g.arcTo(X0-6,Y1+6,X0+CR,Y1+6,CR+6);
+  g.lineTo(X1-CR,Y1+6);g.arcTo(X1+6,Y1+6,X1+6,Y1-CR,CR+6);g.lineTo(X1+6,6);g.closePath();
+  g.fillStyle='#1f2a44';g.fill();g.lineWidth=12;g.strokeStyle='#fff';g.lineJoin='round';g.stroke();
+  g.fillStyle='#1f2a44';g.fillRect(X1-2,SY-34,16,68);g.fillRect(X0-14,SY-34,16,68);
+  g.fillStyle='rgba(255,255,255,.07)';g.beginPath();g.roundRect(X0+10,DL+20,24,Y1-DL-140,12);g.fill();
+  g.strokeStyle='rgba(255,255,255,.18)';g.lineWidth=2;
+  g.beginPath();g.moveTo(X0-10,SY);g.lineTo(X1+10,SY);g.stroke();
+  const w=danger/LIMIT;
+  g.setLineDash([12,12]);g.lineWidth=3;
+  g.strokeStyle=w>0?`rgba(255,93,115,${.45+.55*w})`:'rgba(255,255,255,.28)';
+  g.beginPath();g.moveTo(X0,DL);g.lineTo(X1,DL);g.stroke();g.setLineDash([]);
+
+  const sh=shelf(),pickd=held||hover||(keyNav&&sh[Math.min(sel,sh.length-1)]);
+  for(const b of blobs){
+    const X=b.x,Y=b.y,mx=k=>(X[k]+X[(k+1)%N])/2,my=k=>(Y[k]+Y[(k+1)%N])/2;
+    g.beginPath();g.moveTo(mx(N-1),my(N-1));
+    for(let i=0;i<N;i++)g.quadraticCurveTo(X[i],Y[i],mx(i),my(i));
+    g.closePath();g.fillStyle=col(b.k);g.fill();
+    g.lineWidth=b===pickd?6:3;g.strokeStyle=b===pickd?'#fff':'rgba(0,0,0,.3)';g.stroke();
+    const[cx,cy]=cen(b);face(cx,cy,b.R,b.k,b.joy>0);
+  }
+  for(const r of rings){g.globalAlpha=r.life;g.strokeStyle=r.c;g.lineWidth=8*r.life;g.beginPath();g.arc(r.x,r.y,r.R-(r.R-r.r)*r.life,0,TAU);g.stroke()}
+  for(const p of parts){g.globalAlpha=Math.min(1,p.life*1.5);g.fillStyle=p.c;g.beginPath();g.arc(p.x,p.y,p.r*(.4+.6*p.life),0,TAU);g.fill()}
+  g.globalAlpha=1;
+
+  if(held){ // aim arrow from the piece to the pointer
+    const[cx,cy]=cen(held),dx=px-cx,dy=py-cy,d=Math.hypot(dx,dy);
+    if(d>14){
+      const ux=dx/d,uy=dy/d;
+      g.strokeStyle='#fff';g.lineWidth=5;g.lineCap='round';
+      g.beginPath();g.moveTo(cx,cy);g.lineTo(px,py);
+      g.moveTo(px-ux*18-uy*12,py-uy*18+ux*12);g.lineTo(px,py);g.lineTo(px-ux*18+uy*12,py-uy*18-ux*12);g.stroke();
+    }
+  }
+
+  g.fillStyle='#fff';g.font='30px Jua, sans-serif';g.textAlign='center';
+  for(const p of pops){g.globalAlpha=Math.max(0,Math.min(1,p.life*1.5));g.fillText(p.txt,p.x,p.y)}
+  g.globalAlpha=1;
+  if(danger>0){g.fillStyle='#ff5d73';g.font='60px Jua, sans-serif';g.fillText(Math.ceil(LIMIT-danger),W/2,DL+60)}
+}
+
+let last=performance.now(),keyNav=false;
+function frame(t){
+  const dt=Math.min(1/20,Math.max(0,(t-last)/1000));last=t;
+  if(!over){
+    // springy size: overshoots after a merge, then settles (stiffness 260, damping 16)
+    for(const b of blobs){b.Rv+=((b.Rt-b.R)*260-b.Rv*16)*dt;b.R=Math.max(b.Rt*.7,b.R+b.Rv*dt);b.joy-=dt;b.hop-=dt}
+    spawn(dt);
+    for(const b of blobs)if(b.s==='fly'){ // thrown piece: below the zone falls, still up top rejoins the line
+      b.fly+=dt;const[,cy]=cen(b);
+      if(cy>ZONE)b.s='free';else if(b.fly>FLY)b.s='shelf';
+    }
+    acc+=dt;while(acc>=STEP){step(STEP);acc-=STEP}
+    let out=false;
+    for(const b of blobs)if(b.s==='free'&&b.age>GRACE&&b.t<DL){out=true;break}
+    danger=out?danger+dt:Math.max(0,danger-dt*2);
+    if(danger>LIMIT)end();
+  }
+  for(const p of pops){p.y-=50*dt;p.life-=dt}
+  pops=pops.filter(p=>p.life>0);
+  for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=900*dt;p.vx*=.98;p.life-=dt*1.6}
+  parts=parts.filter(p=>p.life>0);
+  for(const r of rings)r.life-=dt*3;
+  rings=rings.filter(r=>r.life>0);
+  shake*=Math.exp(-dt*14);
+  draw();requestAnimationFrame(frame);
+}
+
+const ro=new ResizeObserver(()=>{
+  const s=Math.max(.3,Math.min((main.clientWidth-16)/W,(main.clientHeight-8)/H)),dpr=devicePixelRatio||1;
+  cv.style.width=W*s+'px';cv.style.height=H*s+'px';
+  cv.width=Math.round(W*s*dpr);cv.height=Math.round(H*s*dpr);scale=cv.width/W;
+});
+ro.observe(main);
+
+function at(e){const r=cv.getBoundingClientRect();px=(e.clientX-r.left)/r.width*W;py=(e.clientY-r.top)/r.height*H}
+const under=()=>blobs.find(b=>b.s==='shelf'&&inside(px,py,b))||null;
+cv.addEventListener('pointermove',e=>{at(e);keyNav=false;if(!held){hover=under();cv.style.cursor=hover?'grab':'default'}});
+cv.addEventListener('pointerdown',e=>{
+  if(over)return;at(e);held=under();
+  if(held){try{cv.setPointerCapture(e.pointerId)}catch(_){}cv.style.cursor='grabbing'}
+});
+cv.addEventListener('pointerup',e=>{
+  at(e);if(held&&!over&&held.s==='shelf')toss(held,px,py);
+  held=null;hover=under();cv.style.cursor=hover?'grab':'default';
+});
+cv.addEventListener('pointercancel',()=>{held=null});
+addEventListener('keydown',e=>{
+  if(e.target.closest&&e.target.closest('button'))return;
+  const sh=shelf();
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+    e.preventDefault();keyNav=true;
+    sel=Math.max(0,Math.min(sh.length-1,Math.min(sel,sh.length-1)+(e.key==='ArrowLeft'?-1:1)));
+  }
+  if(e.key===' '||e.key==='Enter'){
+    e.preventDefault();
+    if(over){reset();return}
+    const b=sh[Math.min(sel,sh.length-1)];
+    if(b){const[cx,cy]=cen(b);toss(b,cx,cy+80);keyNav=true}
+  }
+});
+$('again').addEventListener('click',reset);
+$('retry').addEventListener('click',reset);
+
+reset();requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

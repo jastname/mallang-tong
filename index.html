@@ -27,31 +27,100 @@ main{position:relative;display:grid;place-items:center;min-height:0;overflow:hid
 #over h2{margin:0 0 6px;font-size:44px;line-height:1.05;font-weight:400;color:var(--bg)}
 #over p{margin:0 0 18px;font-size:20px}
 #over button{background:var(--bg);color:var(--ink)}
+#skinBtn{display:inline-flex;align-items:center;gap:6px;margin-left:auto;padding:0 12px}
+#skinBtn+#again{margin-left:0}
+#skins{
+  --skin-paper:#fff9e7;--skin-ink:#32241f;--skin-muted:#6d5346;--skin-rule:#c0a78c;
+  --skin-selected:#ffecab;--skin-mark:#8c3929;--skin-backdrop:#231b24a0;
+  --skin-pad:16px;--skin-gap:8px;--skin-radius:8px;--skin-width:400px;
+  --skin-title:34px;--skin-name:21px;--skin-status:14px;
+  width:min(var(--skin-width),calc(100% - 32px));max-width:none;
+  max-height:calc(100% - 32px - var(--ad-inset,0px));inset-block-end:var(--ad-inset,0px);
+  padding:var(--skin-pad);border:2px solid var(--skin-ink);border-radius:var(--skin-radius);
+  color:var(--skin-ink);background:var(--skin-paper);box-shadow:5px 5px 0 var(--skin-ink);
+  overscroll-behavior:contain;
+}
+#skins::backdrop{background:var(--skin-backdrop)}
+.skin-heading{
+  display:flex;align-items:center;justify-content:space-between;gap:var(--skin-gap);
+  padding-bottom:var(--skin-gap);border-bottom:2px solid var(--skin-ink);
+}
+#st{margin:0;font-size:var(--skin-title);line-height:1;font-weight:400}
+#skinList{display:grid;border-bottom:2px solid var(--skin-ink)}
+.skin-card{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(104px,46%);align-items:center;gap:var(--skin-gap);
+  padding:4px var(--skin-gap);border-radius:0;background:transparent;color:inherit;text-align:left;
+}
+.skin-card+.skin-card{border-top:1px dashed var(--skin-rule)}
+.skin-card:enabled:hover,.skin-card:enabled:active,.skin-card[aria-pressed=true]{background:var(--skin-selected)}
+.skin-card[aria-pressed=true]{box-shadow:inset 3px 0 var(--skin-mark)}
+.skin-card:disabled{cursor:default}
+#skins button:focus-visible{position:relative;outline:2px solid var(--skin-mark);outline-offset:-2px}
+.skin-preview{display:block;width:100%;height:auto}
+.skin-caption{display:grid;gap:3px;line-height:1.1}
+.skin-name{font-size:var(--skin-name)}
+.skin-status{color:var(--skin-muted);font-size:var(--skin-status)}
+.skin-card[aria-pressed=true] .skin-status{color:var(--skin-mark)}
+#skinClose,#privacy{padding:0 12px;border:1px solid var(--skin-ink);border-radius:4px;color:inherit;background:transparent}
+#skinClose:hover,#privacy:hover{background:var(--skin-selected)}
+#privacy{margin-top:var(--skin-gap)}
+@media(max-width:360px){#skins{--skin-pad:12px}}
 </style>
 </head>
 <body>
 <header>
   <div class="stat"><span>점수</span><b id="score">0</b></div>
   <div class="stat"><span>최고</span><b id="best">0</b></div>
+  <button id="skinBtn" aria-haspopup="dialog" aria-controls="skins"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8.5" cy="9" r="4.5"/><circle cx="15.5" cy="15" r="5.5"/></svg>스킨</button>
   <button id="again" aria-label="새 판" title="새 판"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
 </header>
 <main>
   <canvas id="cv" tabindex="0" aria-label="게임 화면. 좌우 화살표로 조각을 고르고 스페이스로 떨어뜨린다."></canvas>
   <div id="over" role="dialog" aria-modal="true" aria-labelledby="ot"><div><h2 id="ot">꽉 찼다!</h2><p>점수 <b id="final">0</b></p><button id="retry">다시 하기</button></div></div>
+  <dialog id="skins" aria-labelledby="st">
+    <div class="skin-heading">
+      <h2 id="st" tabindex="-1" autofocus>스킨</h2>
+      <button id="skinClose">닫기</button>
+    </div>
+    <div id="skinList"></div>
+    <button id="privacy" hidden>광고 설정</button>
+  </dialog>
 </main>
 <script>
 {
 const $=id=>document.getElementById(id);
-const cv=$('cv'),g=cv.getContext('2d'),main=document.querySelector('main');
+const cv=$('cv'),g=cv.getContext('2d'),main=document.querySelector('main'),skins=$('skins');
 // world 402 x 615 (was 600 x 860; smaller jar = harder, fills faster); jar interior X0..X1, floor Y1, rounded bottom corners CR; shelf line SY
 const W=402,H=615,X0=26,X1=376,Y1=587,CR=80,TOPY=16,SY=78,DL=168,N=20,TAU=Math.PI*2;
 const GRAV=750,UP=420,STEP=1/360,BOUNCE=.42,WOB=.994,GRACE=1.5,LIMIT=2.5,SHELF=4,ZONE=132,FLY=.4,GAP=.16; // GAP: seconds between chained merges
 // states: shelf = waiting on the top line, fly = just thrown (near weightless), free = falling into the jar
-const KE=.5,KA=.05; // edge / pressure stiffness per substep: lower = squishier
-const COLS=['#ff9ecd','#7ee0c3','#ffe066','#7ab8ff','#ff8a5b','#b69cff','#5fe08a','#ff5d73','#4fd1e8','#f4f1ea','#ffb3e6','#c8ff6b'];
-const col=k=>COLS[k%COLS.length],rad=k=>20*1.165**k /* growth per level: 2048 fills ~1/4 of the space below the line */,val=k=>2**k;
+const KE=.5,KA=.05,KS=.02; // edge / pressure / shape-memory stiffness per substep: lower = squishier; KS pulls folded rings back to round
+// Indexes are saved in mallang-skin. req is the highest piece level needed to unlock.
+const SKINS=[
+  {
+    name:'기본',req:0,jar:'#243249',ink:'#322831',
+    cols:['#f294a5','#85ceb4','#f7cb51','#80b9e3','#ff9661','#b69cff','#5fe08a','#ff687b','#4fd1e8','#f4f1ea','#ffb3e6','#c8ff6b']
+  },
+  {
+    name:'파스텔',req:9,jar:'#493c57',ink:'#51394c',matte:true,
+    cols:['#ffd1dc','#bcebe1','#d9c8ff','#bfd9ff','#ffd4af','#fff1a8','#d6eea8','#f6aabd','#bce8f5','#fff7da','#f9d2ef','#f0f9af']
+  },
+  {
+    name:'네온',req:10,jar:'#102d32',ink:'#edffd6',neon:true,
+    cols:['#ff7a9f','#6affdf','#d5fc5b','#4dc4ff','#ff9f3b','#c28dff','#5dff8a','#ff6372','#5af3ff','#e4f2ff','#ffa7dd','#f9ff69']
+  },
+  {
+    name:'고양이',req:11,jar:'#50362e',ink:'#452c24',cat:true,
+    cols:['#f6c99b','#d8d6e2','#ffb56f','#bd9c90','#fff1dc','#e9ab86','#c1b4a8','#ffd19c','#bca7a2','#f4eee6','#ffd5ba','#e9d0aa']
+  }
+];
+let skin=0,maxK=0;
+try{skin=+localStorage.getItem('mallang-skin')||0;maxK=+localStorage.getItem('mallang-maxk')||0}catch(e){}
+if(!SKINS[skin]||maxK<SKINS[skin].req)skin=0;
+const col=k=>SKINS[skin].cols[k%12],rad=k=>20*1.165**k /* growth per level: 2048 fills ~1/4 of the space below the line */,val=k=>2**k;
 const pick=()=>[0,0,0,0,1,1,1,2,2,3][Math.random()*10|0];
 const gx=new Float32Array(N),gy=new Float32Array(N);
+const CS=Float32Array.from({length:N},(_,i)=>Math.cos(i/N*TAU)),SN=Float32Array.from({length:N},(_,i)=>Math.sin(i/N*TAU));
 const CX=(X0+X1)/2;
 let parts=[],rings=[],shake=0,mcd=0; // mcd: time until the next merge may fire, so chains go pop-pop-pop
 let blobs,pops,score,danger,over,spawnT,side=1,best=0,scale=1,acc=0;
@@ -140,6 +209,7 @@ function merge(a,b){
   keep.k++;keep.Rt=rad(keep.k);keep.s=top?'shelf':'free';
   if(top)keep.age=0;
   score+=val(keep.k);if(score>best){best=score;save()}
+  if(keep.k>maxK){maxK=Math.min(keep.k,11);try{localStorage.setItem('mallang-maxk',maxK)}catch(e){}}
   const mx=(ax+bx)/2,my=(ay+by)/2;
   hud();pops.push({x:mx,y:my,life:1,txt:'+'+val(keep.k)});
   if(keep.k>11){ // two 2048s: both vanish in a big burst
@@ -192,6 +262,13 @@ function step(h){
     }
     const lam=(Math.PI*b.R*b.R-area(b))/(s||1)*KA;
     for(let i=0;i<N;i++){X[i]+=lam*gx[i];Y[i]+=lam*gy[i]}
+    // shape memory: pull each point toward its spot on a round ring (best-fit rotation), so a ring that folded over itself untangles
+    let cx=0,cy=0,sc=0,ss=0;
+    for(let i=0;i<N;i++){cx+=X[i];cy+=Y[i]}
+    cx/=N;cy/=N;
+    for(let i=0;i<N;i++){const dx=X[i]-cx,dy=Y[i]-cy;sc+=dx*CS[i]+dy*SN[i];ss+=dy*CS[i]-dx*SN[i]}
+    const h0=Math.hypot(sc,ss)||1,c0=sc/h0*b.R,s0=ss/h0*b.R;
+    for(let i=0;i<N;i++){X[i]+=(cx+CS[i]*c0-SN[i]*s0-X[i])*KS;Y[i]+=(cy+SN[i]*c0+CS[i]*s0-Y[i])*KS}
     box(b);
   }
   let gone=false;mcd-=h;
@@ -232,26 +309,118 @@ function toss(b,tx,ty){
 }
 function end(){over=true;held=null;$('final').textContent=score;save();$('over').classList.add('on');$('retry').focus()}
 
-function face(cx,cy,r,k,joy){
-  g.fillStyle='rgba(255,255,255,.4)';g.beginPath();g.ellipse(cx-r*.38,cy-r*.45,r*.2,r*.11,-.6,0,TAU);g.fill();
-  const dx=px-cx,dy=py-cy,d=Math.hypot(dx,dy)||1,ox=dx/d*r*.04,oy=dy/d*r*.04,e=Math.max(1.8,r*.075);
-  g.fillStyle=g.strokeStyle='#1f2a44';
-  if(joy){g.lineWidth=Math.max(2,e*.9);g.lineCap='round';for(const s of[-1,1]){g.beginPath();g.arc(cx+s*r*.24,cy-r*.26,e*1.6,Math.PI*1.15,Math.PI*1.85);g.stroke()}}
-  else for(const s of[-1,1]){g.beginPath();g.arc(cx+s*r*.24+ox,cy-r*.3+oy,e,0,TAU);g.fill()}
-  g.font=`${Math.round(Math.max(13,r*.5))}px Jua, sans-serif`;
-  g.textAlign='center';g.textBaseline='middle';g.fillText(val(k),cx,cy+r*.14);
+const STICKER_PAPER='#fffaf0',NEON_BODY='#172321';
+
+function catEars(ctx,cx,cy,r,color,outline,sticker){
+  for(const side of [-1,1]){
+    ctx.beginPath();
+    ctx.moveTo(cx+side*r*.19,cy-r*.66);
+    ctx.quadraticCurveTo(cx+side*r*.45,cy-r*1.39,cx+side*r*.67,cy-r*1.23);
+    ctx.quadraticCurveTo(cx+side*r*.81,cy-r*1.18,cx+side*r*.84,cy-r*.47);
+    ctx.closePath();
+    if(sticker){ctx.strokeStyle=STICKER_PAPER;ctx.lineWidth=7;ctx.stroke()}
+    ctx.fillStyle=color;ctx.fill();
+    ctx.strokeStyle=outline;ctx.lineWidth=Math.max(1.7,r*.075);ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx+side*r*.47,cy-r*.72);
+    ctx.lineTo(cx+side*r*.63,cy-r*1.06);
+    ctx.lineTo(cx+side*r*.73,cy-r*.63);
+    ctx.fillStyle='#b96b60';ctx.fill();
+  }
+}
+
+function catMarks(ctx,cx,cy,r,ink){
+  ctx.fillStyle='#fff2d6';
+  ctx.beginPath();ctx.ellipse(cx,cy+r*.39,r*.65,r*.46,0,0,TAU);ctx.fill();
+  ctx.strokeStyle=ink;ctx.lineWidth=r*.055;
+  ctx.beginPath();
+  for(const side of [-1,1]){
+    ctx.moveTo(cx+side*r*.23,cy-r*.77);ctx.lineTo(cx+side*r*.18,cy-r*.58);
+    ctx.moveTo(cx+side*r*.55,cy+r*.07);ctx.lineTo(cx+side*r*.78,cy+r*.02);
+    ctx.moveTo(cx+side*r*.55,cy+r*.21);ctx.lineTo(cx+side*r*.75,cy+r*.25);
+  }
+  ctx.stroke();
+  ctx.fillStyle='#a5554a';
+  ctx.beginPath();ctx.ellipse(cx,cy+r*.025,r*.09,r*.064,0,0,TAU);ctx.fill();
+}
+
+function paintPiece(ctx,theme,k,cx,cy,r,shape,selected=false,joy=false,lookX=cx,lookY=cy,sticker=false){
+  const color=theme.cols[k%theme.cols.length],outline=theme.neon?color:theme.ink;
+  const rim=Math.max(1.8,r*.075);
+  ctx.lineJoin=ctx.lineCap='round';
+  if(theme.cat)catEars(ctx,cx,cy,r,color,outline,sticker);
+  if(sticker||selected){
+    ctx.strokeStyle=STICKER_PAPER;ctx.lineWidth=sticker?7:rim+4;ctx.stroke(shape);
+  }
+  ctx.fillStyle=theme.neon?NEON_BODY:color;ctx.fill(shape);
+  ctx.strokeStyle=outline;ctx.lineWidth=rim;ctx.stroke(shape);
+
+  ctx.save();ctx.clip(shape);
+  if(theme.cat)catMarks(ctx,cx,cy,r,outline);
+  if(theme.neon){
+    ctx.fillStyle=color;
+    ctx.fillRect(cx+r*.49,cy+r*.47,r*.19,r*.055);
+    ctx.fillRect(cx+r*.42,cy+r*.58,r*.14,r*.055);
+  }
+  const dx=lookX-cx,dy=lookY-cy,d=Math.hypot(dx,dy)||1;
+  const eye=Math.max(1.5,r*.077);
+  for(const side of [-1,1]){
+    const x=cx+side*r*.26,y=cy-r*.28;
+    ctx.fillStyle=ctx.strokeStyle=theme.neon?color:theme.ink;
+    ctx.beginPath();
+    if(joy||theme.matte){
+      ctx.lineWidth=Math.max(1.4,eye*.87);
+      ctx.arc(x,y+eye*.52,eye*1.45,Math.PI*1.1,Math.PI*1.9);ctx.stroke();
+    }else if(theme.neon){
+      ctx.fillRect(x-eye,y-eye,eye*1.6,eye*2.3);
+    }else{
+      ctx.ellipse(x+dx/d*r*.045,y+dy/d*r*.045,eye,eye*1.18,0,0,TAU);ctx.fill();
+    }
+    if(theme.matte){
+      ctx.fillStyle='#ad5d73';
+      ctx.beginPath();ctx.ellipse(cx+side*r*.48,cy-r*.045,r*.095,r*.048,0,0,TAU);ctx.fill();
+    }
+  }
+  if(!theme.cat&&!theme.neon){
+    ctx.strokeStyle=theme.ink;ctx.lineWidth=Math.max(1.2,r*.05);
+    ctx.beginPath();ctx.moveTo(cx-r*.09,cy-r*.07);
+    ctx.quadraticCurveTo(cx,cy+r*.055,cx+r*.09,cy-r*.07);ctx.stroke();
+  }
+  ctx.fillStyle=theme.ink;
+  ctx.font=Math.round(Math.max(12,r*.58))+'px Jua, sans-serif';
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(val(k),cx,cy+r*.32);
+  ctx.restore();
+}
+
+function preview(canvas,theme){
+  const ctx=canvas.getContext('2d');
+  ctx.setTransform(2,0,0,2,0,0);
+  ctx.clearRect(0,0,160,70);
+  const pieces=[[41,42,19,-.17,0],[124,43,19,.16,1],[82,37,25,.055,2]];
+  for(const [x,y,r,tilt,k] of pieces){
+    const shape=new Path2D();
+    shape.moveTo(-r,-r*.1);
+    shape.bezierCurveTo(-r*.96,-r*.65,-r*.49,-r*1.05,r*.04,-r);
+    shape.bezierCurveTo(r*.7,-r,r,-r*.63,r,r*.05);
+    shape.bezierCurveTo(r,r*.7,r*.63,r*.95,r*.02,r*.95);
+    shape.bezierCurveTo(-r*.57,r*.99,-r*1.04,r*.59,-r,-r*.1);
+    shape.closePath();
+    ctx.save();ctx.translate(x,y);ctx.rotate(tilt);
+    paintPiece(ctx,theme,k,0,0,r,shape,false,false,0,0,true);
+    ctx.restore();
+  }
 }
 
 function draw(){
   g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height);
   const sx=shake>.3?(Math.random()-.5)*shake:0,sy=shake>.3?(Math.random()-.5)*shake:0;
   g.setTransform(scale,0,0,scale,sx*scale,sy*scale);
+  const theme=SKINS[skin],jar=theme.jar;
   // jar: straight walls, rounded bottom, chute on the right wall
   g.beginPath();g.moveTo(X0-6,6);g.lineTo(X0-6,Y1-CR);g.arcTo(X0-6,Y1+6,X0+CR,Y1+6,CR+6);
   g.lineTo(X1-CR,Y1+6);g.arcTo(X1+6,Y1+6,X1+6,Y1-CR,CR+6);g.lineTo(X1+6,6);g.closePath();
-  g.fillStyle='#1f2a44';g.fill();g.lineWidth=12;g.strokeStyle='#fff';g.lineJoin='round';g.stroke();
-  g.fillStyle='#1f2a44';g.fillRect(X1-2,SY-34,16,68);g.fillRect(X0-14,SY-34,16,68);
-  g.fillStyle='rgba(255,255,255,.07)';g.beginPath();g.roundRect(X0+10,DL+20,24,Y1-DL-140,12);g.fill();
+  g.fillStyle=jar;g.fill();g.lineWidth=10;g.strokeStyle='#fff2d6';g.lineJoin='round';g.stroke();
+  g.fillStyle=jar;g.fillRect(X1-2,SY-34,16,68);g.fillRect(X0-14,SY-34,16,68);
   g.strokeStyle='rgba(255,255,255,.18)';g.lineWidth=2;
   g.beginPath();g.moveTo(X0-10,SY);g.lineTo(X1+10,SY);g.stroke();
   const w=danger/LIMIT;
@@ -262,11 +431,12 @@ function draw(){
   const sh=shelf(),pickd=held||hover||(keyNav&&sh[Math.min(sel,sh.length-1)]);
   for(const b of blobs){
     const X=b.x,Y=b.y,mx=k=>(X[k]+X[(k+1)%N])/2,my=k=>(Y[k]+Y[(k+1)%N])/2;
-    g.beginPath();g.moveTo(mx(N-1),my(N-1));
-    for(let i=0;i<N;i++)g.quadraticCurveTo(X[i],Y[i],mx(i),my(i));
-    g.closePath();g.fillStyle=col(b.k);g.fill();
-    g.lineWidth=b===pickd?6:3;g.strokeStyle=b===pickd?'#fff':'rgba(0,0,0,.3)';g.stroke();
-    const[cx,cy]=cen(b);face(cx,cy,b.R,b.k,b.joy>0);
+    const shape=new Path2D();
+    shape.moveTo(mx(N-1),my(N-1));
+    for(let i=0;i<N;i++)shape.quadraticCurveTo(X[i],Y[i],mx(i),my(i));
+    shape.closePath();
+    const[cx,cy]=cen(b);
+    paintPiece(g,theme,b.k,cx,cy,b.R,shape,b===pickd,b.joy>0,px,py);
   }
   for(const r of rings){g.globalAlpha=r.life;g.strokeStyle=r.c;g.lineWidth=8*r.life;g.beginPath();g.arc(r.x,r.y,r.R-(r.R-r.r)*r.life,0,TAU);g.stroke()}
   for(const p of parts){g.globalAlpha=Math.min(1,p.life*1.5);g.fillStyle=p.c;g.beginPath();g.arc(p.x,p.y,p.r*(.4+.6*p.life),0,TAU);g.fill()}
@@ -291,6 +461,7 @@ function draw(){
 let last=performance.now(),keyNav=false;
 function frame(t){
   const dt=Math.min(1/20,Math.max(0,(t-last)/1000));last=t;
+  if(skins.open){requestAnimationFrame(frame);return}
   if(!over){
     // springy size: overshoots after a merge, then settles (stiffness 260, damping 16)
     for(const b of blobs){b.Rv+=((b.Rt-b.R)*260-b.Rv*16)*dt;b.R=Math.max(b.Rt*.7,b.R+b.Rv*dt);b.joy-=dt;b.hop-=dt}
@@ -319,6 +490,7 @@ const ro=new ResizeObserver(()=>{
   const s=Math.max(.3,Math.min((main.clientWidth-16)/W,(main.clientHeight-8)/H)),dpr=devicePixelRatio||1;
   cv.style.width=W*s+'px';cv.style.height=H*s+'px';
   cv.width=Math.round(W*s*dpr);cv.height=Math.round(H*s*dpr);scale=cv.width/W;
+  if(skins.open)draw();
 });
 ro.observe(main);
 
@@ -336,6 +508,7 @@ cv.addEventListener('pointerup',e=>{
 cv.addEventListener('pointercancel',()=>{held=null});
 addEventListener('keydown',e=>{
   if(e.target.closest&&e.target.closest('button'))return;
+  if(skins.open)return;
   const sh=shelf();
   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
     e.preventDefault();keyNav=true;
@@ -349,6 +522,71 @@ addEventListener('keydown',e=>{
   }
 });
 $('again').addEventListener('click',reset);
+const skinList=$('skinList'),skinBtn=$('skinBtn');
+function updateSkinSelection(){
+  for(const card of skinList.children){
+    const i=Number(card.dataset.i),selected=i===skin;
+    card.setAttribute('aria-pressed',String(selected));
+    card.querySelector('.skin-status').textContent=card.disabled
+      ?'잠금'
+      :selected?'사용 중':'사용 가능';
+  }
+}
+function renderSkinList(){
+  skinList.innerHTML=SKINS.map((theme,i)=>
+    '<button class="skin-card" data-i="'+i+'" '+(maxK<theme.req?'disabled':'')+'>'+
+      '<span class="skin-caption">'+
+        '<span class="skin-name">'+theme.name+'</span>'+
+        '<small class="skin-status"></small>'+
+      '</span>'+
+      '<canvas class="skin-preview" width="320" height="140" aria-hidden="true"></canvas>'+
+    '</button>'
+  ).join('');
+  updateSkinSelection();
+  const previews=skinList.querySelectorAll('canvas');
+  const paint=()=>previews.forEach((canvas,i)=>preview(canvas,SKINS[i]));
+  paint();
+  document.fonts.ready.then(()=>{if(skins.open&&previews[0].isConnected)paint()});
+}
+skinBtn.addEventListener('click',()=>{
+  held=hover=null;
+  renderSkinList();
+  skinBtn.focus({preventScroll:true});
+  skins.showModal();
+  draw();
+});
+$('skinClose').addEventListener('click',()=>skins.close());
+skinList.addEventListener('click',e=>{
+  const card=e.target.closest('button[data-i]');
+  if(!card||card.disabled)return;
+  skin=Number(card.dataset.i);
+  try{localStorage.setItem('mallang-skin',skin)}catch(_){}
+  updateSkinSelection();
+  draw();
+});
+
+// ads: only inside the Android app (Capacitor + AdMob plugin); the web version stays ad-free
+// ADS_TEST=true shows Google test ads (safe while developing: never click your own real ads); set false for the release build
+const ADS_TEST=false,BANNER_ID='ca-app-pub-8289486230298400/8267702249';
+async function startAds(){
+  const C=window.Capacitor;if(!C||!C.isNativePlatform||!C.isNativePlatform())return;
+  const ad=(C.Plugins&&C.Plugins.AdMob)||(C.registerPlugin&&C.registerPlugin('AdMob'));if(!ad)return;
+  try{
+    let info=await ad.requestConsentInfo();
+    if(info.isConsentFormAvailable&&info.status==='REQUIRED')info=await ad.showConsentForm();
+    if(info.privacyOptionsRequirementStatus==='REQUIRED'){$('privacy').hidden=false;$('privacy').onclick=()=>ad.showPrivacyOptionsForm()}
+    if(!info.canRequestAds)return;
+    await ad.initialize();
+    // keep the jar clear of the banner: pad the page bottom by the banner height
+    await ad.addListener('bannerAdSizeChanged',sz=>{
+      const height=Math.max(0,sz.height);
+      document.body.style.paddingBottom=(height+12)+'px';
+      document.body.style.setProperty('--ad-inset',height+'px');
+    });
+    await ad.showBanner({adId:BANNER_ID,adSize:'ADAPTIVE_BANNER',position:'BOTTOM_CENTER',margin:0,isTesting:ADS_TEST});
+  }catch(e){console.warn('ads off:',e)}
+}
+startAds();
 $('retry').addEventListener('click',reset);
 
 reset();requestAnimationFrame(frame);

@@ -95,7 +95,7 @@ const W=402,H=615,X0=26,X1=376,Y1=587,CR=80,TOPY=16,SY=78,DL=168,N=20,TAU=Math.P
 const GRAV=750,UP=420,STEP=1/360,BOUNCE=.42,WOB=.994,GRACE=1.5,LIMIT=2.5,SHELF=4,ZONE=132,FLY=.4,GAP=.16; // GAP: seconds between chained merges
 // states: shelf = waiting on the top line, fly = just thrown (near weightless), free = falling into the jar
 const KE=.5,KA=.05,KS=.02; // edge / pressure / shape-memory stiffness per substep: lower = squishier; KS pulls folded rings back to round
-// Indexes are saved in mallang-skin. req is the highest piece level needed to unlock.
+// Indexes are saved in mallang-skin. req is the highest piece level needed to unlock (10 = 1024, 11 = 2048, 12 = two 2048s merged); how is the hint shown while locked.
 const SKINS=[
   {
     // classic: the original look (soft outline, shine, dot eyes that follow the pointer, white jar rim)
@@ -103,15 +103,15 @@ const SKINS=[
     cols:['#ff9ecd','#7ee0c3','#ffe066','#7ab8ff','#ff8a5b','#b69cff','#5fe08a','#ff5d73','#4fd1e8','#f4f1ea','#ffb3e6','#c8ff6b']
   },
   {
-    name:'파스텔',req:9,jar:'#493c57',ink:'#51394c',matte:true,
+    name:'파스텔',req:10,how:'1024 만들기',jar:'#493c57',ink:'#51394c',matte:true,
     cols:['#ffd1dc','#bcebe1','#d9c8ff','#bfd9ff','#ffd4af','#fff1a8','#d6eea8','#f6aabd','#bce8f5','#fff7da','#f9d2ef','#f0f9af']
   },
   {
-    name:'네온',req:10,jar:'#102d32',ink:'#edffd6',neon:true,
+    name:'네온',req:11,how:'2048 만들기',jar:'#102d32',ink:'#edffd6',neon:true,
     cols:['#ff7a9f','#6affdf','#d5fc5b','#4dc4ff','#ff9f3b','#c28dff','#5dff8a','#ff6372','#5af3ff','#e4f2ff','#ffa7dd','#f9ff69']
   },
   {
-    name:'고양이',req:11,jar:'#50362e',ink:'#452c24',cat:true,
+    name:'고양이',req:12,how:'2048 두 개 합치기',jar:'#50362e',ink:'#452c24',cat:true,
     cols:['#f6c99b','#d8d6e2','#ffb56f','#bd9c90','#fff1dc','#e9ab86','#c1b4a8','#ffd19c','#bca7a2','#f4eee6','#ffd5ba','#e9d0aa']
   }
 ];
@@ -123,7 +123,7 @@ const pick=()=>[0,0,0,0,1,1,1,2,2,3][Math.random()*10|0];
 const gx=new Float32Array(N),gy=new Float32Array(N);
 const CS=Float32Array.from({length:N},(_,i)=>Math.cos(i/N*TAU)),SN=Float32Array.from({length:N},(_,i)=>Math.sin(i/N*TAU));
 const CX=(X0+X1)/2;
-let parts=[],rings=[],shake=0,mcd=0; // mcd: time until the next merge may fire, so chains go pop-pop-pop
+let parts=[],rings=[],shake=0,mcd=0,combo=0,comboT=0;const COMBO=1.2; // mcd: time until the next merge may fire, so chains go pop-pop-pop
 let blobs,pops,score,danger,over,spawnT,side=1,best=0,scale=1,acc=0;
 let held=null,hover=null,sel=0,px=0,py=0;
 try{best=+localStorage.getItem('mallang-tong-best')||0}catch(e){}
@@ -158,7 +158,7 @@ function inside(x,y,b){
 const shelf=()=>blobs.filter(b=>b.s==='shelf').sort((a,b)=>a.l-b.l);
 
 function reset(){
-  blobs=[];pops=[];parts=[];rings=[];shake=0;mcd=0;score=0;danger=0;over=false;spawnT=0;held=hover=null;sel=0;
+  blobs=[];pops=[];parts=[];rings=[];shake=0;mcd=0;combo=0;comboT=0;score=0;danger=0;over=false;spawnT=0;held=hover=null;sel=0;
   $('over').classList.remove('on');hud();
 }
 function hud(){$('score').textContent=score;$('best').textContent=best}
@@ -209,10 +209,14 @@ function merge(a,b){
   (keep===a?b:a).dead=true;
   keep.k++;keep.Rt=rad(keep.k);keep.s=top?'shelf':'free';
   if(top)keep.age=0;
-  score+=val(keep.k);if(score>best){best=score;save()}
-  if(keep.k>maxK){maxK=Math.min(keep.k,11);try{localStorage.setItem('mallang-maxk',maxK)}catch(e){}}
+  // combo: merges less than COMBO s apart chain up; each extra link adds half the piece value per step (x2 = +50%, x3 = +100% ...)
+  combo=comboT>0?combo+1:1;comboT=COMBO;
+  const bonus=combo>1?Math.round(val(keep.k)*(combo-1)*.5):0;
+  score+=val(keep.k)+bonus;if(score>best){best=score;save()}
+  if(keep.k>maxK){maxK=Math.min(keep.k,12);try{localStorage.setItem('mallang-maxk',maxK)}catch(e){}}
   const mx=(ax+bx)/2,my=(ay+by)/2;
   hud();pops.push({x:mx,y:my,life:1,txt:'+'+val(keep.k)});
+  if(bonus)pops.push({x:mx,y:my-34,life:1.2,txt:'콤보 x'+combo+' +'+bonus});
   if(keep.k>11){ // two 2048s: both vanish in a big burst
     keep.dead=true;const c=col(11);
     for(let i=0;i<70;i++){const a=Math.random()*TAU,v=200+Math.random()*500;parts.push({x:mx,y:my,vx:Math.cos(a)*v,vy:Math.sin(a)*v-150,r:5+Math.random()*9,life:1,c})}
@@ -479,6 +483,7 @@ function frame(t){
   if(!over){
     // springy size: overshoots after a merge, then settles (stiffness 260, damping 16)
     for(const b of blobs){b.Rv+=((b.Rt-b.R)*260-b.Rv*16)*dt;b.R=Math.max(b.Rt*.7,b.R+b.Rv*dt);b.joy-=dt;b.hop-=dt}
+    comboT-=dt;
     spawn(dt);
     for(const b of blobs)if(b.s==='fly'){ // thrown piece: below the zone falls, still up top rejoins the line
       b.fly+=dt;const[,cy]=cen(b);
@@ -542,7 +547,7 @@ function updateSkinSelection(){
     const i=Number(card.dataset.i),selected=i===skin;
     card.setAttribute('aria-pressed',String(selected));
     card.querySelector('.skin-status').textContent=card.disabled
-      ?'잠금'
+      ?'잠금 · '+SKINS[i].how
       :selected?'사용 중':'사용 가능';
   }
 }

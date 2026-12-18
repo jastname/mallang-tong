@@ -98,8 +98,9 @@ const KE=.5,KA=.05,KS=.02; // edge / pressure / shape-memory stiffness per subst
 // Indexes are saved in mallang-skin. req is the highest piece level needed to unlock.
 const SKINS=[
   {
-    name:'기본',req:0,jar:'#243249',ink:'#322831',
-    cols:['#f294a5','#85ceb4','#f7cb51','#80b9e3','#ff9661','#b69cff','#5fe08a','#ff687b','#4fd1e8','#f4f1ea','#ffb3e6','#c8ff6b']
+    // classic: the original look (soft outline, shine, dot eyes that follow the pointer, white jar rim)
+    name:'기본',req:0,jar:'#1f2a44',ink:'#1f2a44',classic:true,
+    cols:['#ff9ecd','#7ee0c3','#ffe066','#7ab8ff','#ff8a5b','#b69cff','#5fe08a','#ff5d73','#4fd1e8','#f4f1ea','#ffb3e6','#c8ff6b']
   },
   {
     name:'파스텔',req:9,jar:'#493c57',ink:'#51394c',matte:true,
@@ -344,7 +345,20 @@ function catMarks(ctx,cx,cy,r,ink){
   ctx.beginPath();ctx.ellipse(cx,cy+r*.025,r*.09,r*.064,0,0,TAU);ctx.fill();
 }
 
+function paintClassic(ctx,theme,k,cx,cy,r,shape,selected,joy,lookX,lookY){
+  ctx.fillStyle=theme.cols[k%theme.cols.length];ctx.fill(shape);
+  ctx.lineWidth=selected?6:3;ctx.strokeStyle=selected?'#fff':'rgba(0,0,0,.3)';ctx.stroke(shape);
+  ctx.fillStyle='rgba(255,255,255,.4)';ctx.beginPath();ctx.ellipse(cx-r*.38,cy-r*.45,r*.2,r*.11,-.6,0,TAU);ctx.fill();
+  const dx=lookX-cx,dy=lookY-cy,d=Math.hypot(dx,dy)||1,ox=dx/d*r*.04,oy=dy/d*r*.04,e=Math.max(1.8,r*.075);
+  ctx.fillStyle=ctx.strokeStyle=theme.ink;
+  if(joy){ctx.lineWidth=Math.max(2,e*.9);ctx.lineCap='round';for(const s of[-1,1]){ctx.beginPath();ctx.arc(cx+s*r*.24,cy-r*.26,e*1.6,Math.PI*1.15,Math.PI*1.85);ctx.stroke()}}
+  else for(const s of[-1,1]){ctx.beginPath();ctx.arc(cx+s*r*.24+ox,cy-r*.3+oy,e,0,TAU);ctx.fill()}
+  ctx.font=Math.round(Math.max(13,r*.5))+'px Jua, sans-serif';
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(val(k),cx,cy+r*.14);
+}
+
 function paintPiece(ctx,theme,k,cx,cy,r,shape,selected=false,joy=false,lookX=cx,lookY=cy,sticker=false){
+  if(theme.classic){if(sticker){ctx.strokeStyle=STICKER_PAPER;ctx.lineWidth=7;ctx.stroke(shape)}return paintClassic(ctx,theme,k,cx,cy,r,shape,selected,joy,lookX,lookY)}
   const color=theme.cols[k%theme.cols.length],outline=theme.neon?color:theme.ink;
   const rim=Math.max(1.8,r*.075);
   ctx.lineJoin=ctx.lineCap='round';
@@ -419,7 +433,7 @@ function draw(){
   // jar: straight walls, rounded bottom, chute on the right wall
   g.beginPath();g.moveTo(X0-6,6);g.lineTo(X0-6,Y1-CR);g.arcTo(X0-6,Y1+6,X0+CR,Y1+6,CR+6);
   g.lineTo(X1-CR,Y1+6);g.arcTo(X1+6,Y1+6,X1+6,Y1-CR,CR+6);g.lineTo(X1+6,6);g.closePath();
-  g.fillStyle=jar;g.fill();g.lineWidth=10;g.strokeStyle='#fff2d6';g.lineJoin='round';g.stroke();
+  g.fillStyle=jar;g.fill();g.lineWidth=theme.classic?12:10;g.strokeStyle=theme.classic?'#fff':'#fff2d6';g.lineJoin='round';g.stroke();
   g.fillStyle=jar;g.fillRect(X1-2,SY-34,16,68);g.fillRect(X0-14,SY-34,16,68);
   g.strokeStyle='rgba(255,255,255,.18)';g.lineWidth=2;
   g.beginPath();g.moveTo(X0-10,SY);g.lineTo(X1+10,SY);g.stroke();

@@ -81,16 +81,20 @@ main{position:relative;display:grid;place-items:center;min-height:0;overflow:hid
 #mMsg:empty{display:none}
 #rival{display:none}
 main.vs{grid-template-columns:auto auto;justify-content:center;column-gap:16px}
-main.vs #rival{display:grid;justify-items:center;gap:8px;text-align:center}
+main.vs #rival{display:grid;grid-template-columns:repeat(var(--cols,1),auto);gap:12px 16px}
+.riv{display:grid;justify-items:center;gap:6px;text-align:center}
 main.vs #over{grid-area:1/1/2/2}
 main.tall{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
-main.tall #rival{grid-area:1/1;grid-template-columns:auto auto auto;align-items:center;gap:14px;text-align:left}
+main.tall #rival{grid-area:1/1;display:flex;justify-content:center;gap:8px}
+main.tall #rival:not(.many) .riv{grid-template-columns:auto auto;align-items:center;gap:14px;text-align:left}
 main.tall #cv,main.tall #over{grid-area:2/1/3/2}
 #rival .stat b{font-size:28px}
-#rivNote{display:block;min-height:18px;font-size:14px}
-#leave{font-size:15px;padding:0 14px}
-body.vs #again,body.vs #multiBtn{display:none}
-body.vs #multiBtn:not([hidden])+#skinBtn{margin-left:auto}
+#rival small{min-height:18px;font-size:14px}
+main.tall .many .riv{gap:2px}
+main.tall .many .stat span{display:none}
+main.tall .many .stat b{font-size:20px}
+main.tall .many small{font-size:12px;white-space:nowrap}
+body.vs #again{display:none}
 #overNote:empty{display:none}
 #note{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:3;padding:10px 18px;border-radius:22px;background:var(--ink);color:#fff;white-space:nowrap}
 @media(max-width:480px){
@@ -111,24 +115,20 @@ body.vs #multiBtn:not([hidden])+#skinBtn{margin-left:auto}
 <main>
   <canvas id="cv" tabindex="0" aria-label="게임 화면. 좌우 화살표로 조각을 고르고 스페이스로 떨어뜨린다."></canvas>
   <div id="over" role="dialog" aria-modal="true" aria-labelledby="ot"><div><h2 id="ot">꽉 찼다!</h2><p>점수 <b id="final">0</b></p><p id="overNote" role="status"></p><button id="retry">다시 하기</button></div></div>
-  <section id="rival" aria-label="상대 화면">
-    <canvas id="rv" aria-hidden="true"></canvas>
-    <div class="stat"><span>상대</span><b id="rivScore">0</b><small id="rivNote"></small></div>
-    <button id="leave">나가기</button>
-  </section>
+  <section id="rival" aria-label="상대 화면"></section>
   <dialog id="multi" aria-labelledby="mt">
     <div class="skin-heading"><h2 id="mt" tabindex="-1" autofocus>같이 하기</h2><button id="multiClose">닫기</button></div>
     <div id="mHome">
-      <p>각자 자기 통을 채우고, 상대 통은 옆에서 구경해요. 둘 다 끝나면 점수가 높은 쪽이 이겨요.</p>
+      <p>각자 자기 통을 채우고, 상대 통은 옆에서 구경해요. 모두 끝나면 점수가 가장 높은 사람이 이겨요.</p>
       <button id="hostBtn" class="go">방 만들기</button>
       <form id="joinForm"><input id="codeIn" aria-label="방 코드" placeholder="방 코드" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false"><button>참가</button></form>
-      <small>두 기기가 직접 연결돼서 상대에게 내 IP 주소가 전달될 수 있어요. 아는 사람과 하세요.</small>
+      <small>기기끼리 직접 연결돼서 상대에게 내 IP 주소가 전달될 수 있어요. 아는 사람과 하세요.</small>
     </div>
     <div id="mRoom" hidden>
       <b id="roomCode"></b>
       <button id="invite" class="go">초대 링크 복사</button>
-      <p>상대가 들어오면 바로 시작해요. 창을 닫고 혼자 하면서 기다려도 돼요.</p>
-      <button id="roomClose">방 닫기</button>
+      <p>이 코드만 있으면 언제든 들어오고, 나갔다가 다시 올 수도 있어요. 여섯 명까지 함께해요. 창을 닫고 혼자 하면서 기다려도 돼요.</p>
+      <button id="roomClose">방 나가기</button>
     </div>
     <p id="mMsg" role="status"></p>
   </dialog>
@@ -184,7 +184,7 @@ let blobs,pops,score,danger,over,spawnT,side=1,best=0,scale=1,acc=0;
 let held=null,hover=null,sel=0,px=0,py=0;
 try{best=+localStorage.getItem('mallang-tong-best')||0}catch(e){}
 
-let uid=0,vs=null,count=0; // vs: running 1:1 match or null; count: seconds left before a match starts
+let uid=0,vs=null,count=0; // vs: other players in my room or null; count: seconds left before a match starts
 function mk(cx,cy,k,r,vx,vy,s){
   const b={id:++uid,k,s,R:r,Rt:rad(k),Rv:0,joy:0,hop:0,age:0,x:new Float32Array(N),y:new Float32Array(N),ox:new Float32Array(N),oy:new Float32Array(N)};
   for(let i=0;i<N;i++){
@@ -574,15 +574,20 @@ function size(c,s){
   c.width=Math.round(W*s*dpr);c.height=Math.round(H*s*dpr);return c.width/W;
 }
 function fit(){
-  const mw=main.clientWidth-16,mh=main.clientHeight-8,tall=!!vs&&mw<600;
-  main.classList.toggle('vs',!!vs);main.classList.toggle('tall',tall);
+  const mw=main.clientWidth-16,mh=main.clientHeight-8,n=vs?vs.riv.size:0,tall=n>0&&mw<600,list=$('rival');
+  main.classList.toggle('vs',n>0);main.classList.toggle('tall',tall);list.classList.toggle('many',n>1);
   let s=Math.min(mw/W,mh/H),r=0;
-  if(tall){ // phone: the rival sits in a strip above the jar
-    const strip=Math.max(92,Math.min(150,mh-mw/W*H));
-    s=Math.min(mw/W,(mh-strip-4)/H);r=strip/H;
-  }else if(vs){s=Math.min((mw-16)/(W*1.5),mh/H);r=s*.5}
+  if(tall){ // phone: the others sit in a strip above the jar
+    const strip=Math.max(n>1?124:92,Math.min(150,mh-mw/W*H));
+    s=Math.min(mw/W,(mh-strip-4)/H);r=n>1?Math.min((strip-52)/H,(mw/n-8)/W):strip/H;
+  }else if(n){
+    const cols=n<3?1:n<5?2:3,rows=Math.ceil(n/cols);
+    list.style.setProperty('--cols',cols);
+    r=Math.min(s=mh/H,2*(mh/rows-84)/H)/2;
+    const k=Math.min(1,mw/(W*s+cols*(W*r+16)));s*=k;r*=k;
+  }
   scale=size(cv,Math.max(.3,s));
-  if(vs)rscale=size($('rv'),r);
+  if(n)for(const v of vs.riv.values())v.scale=size(v.cv,Math.max(.05,r));
   if(skins.open||multi.open)draw();
 }
 const ro=new ResizeObserver(fit);
@@ -615,7 +620,7 @@ addEventListener('keydown',e=>{
     if(b){const[cx,cy]=cen(b);toss(b,cx,cy+80);keyNav=true}
   }
 });
-$('again').addEventListener('click',reset);
+$('again').addEventListener('click',again);
 const skinList=$('skinList'),skinBtn=$('skinBtn');
 function updateSkinSelection(){
   for(const card of skinList.children){
@@ -683,129 +688,196 @@ async function startAds(){
 startAds();
 $('retry').addEventListener('click',again);
 
-// ---- play together: two browsers linked directly (WebRTC through PeerJS). Each side runs its own game and only
-// sends a picture of its jar, so nothing here can touch the other player's game. Web only: the Android app hides the button.
-const PRE='mallangtong-',ABC='ABCDEFGHJKMNPQRSTUVWXYZ23456789',SEND=1/12;
-let peer=null,conn=null,isHost=false,room='',rscale=1,sendT=0,joinT=0,noteT=0;
+// ---- play together: browsers linked directly (WebRTC through PeerJS). Everyone runs their own game and only sends
+// a picture of their jar, so nothing here can touch another player's game. Web only: the Android app hides the button.
+// A room is just its code: whoever enters it first holds the room and passes pictures on; if they leave, one of the
+// others takes the same code over. So the code keeps working for coming back and for new people.
+const PRE='mallangtong-',ABC='ABCDEFGHJKMNPQRSTUVWXYZ23456789',SEND=1/12,MAX=6,QUIET=30000;
+let peer=null,conn=null,isHost=false,room='',pend='',rn=0,ready=false,nextId=1,heard=0,sendT=0,joinT=0,noteT=0; // rn: round id, 0 = not in a round
+const conns=new Map(); // room holder only: player id -> connection
 const num=(v,a,b)=>typeof v==='number'&&v>=a&&v<=b;
+const rivals=()=>vs?[...vs.riv.values()]:[];
+const allOver=()=>over&&rivals().every(v=>v.over);
 function note(t){$('note').textContent=t;$('note').hidden=false;clearTimeout(noteT);noteT=setTimeout(()=>{$('note').hidden=true},4000)}
 function msg(t){$('mMsg').textContent=t}
 function showRoom(){$('mHome').hidden=!!room;$('mRoom').hidden=!room;$('roomCode').textContent=room}
-function send(m){if(conn&&conn.open)conn.send(m)}
+function push(c,m){ // slow line: skip pictures instead of piling them up
+  if(c&&c.open&&!(m.t==='s'&&c.dataChannel&&c.dataChannel.bufferedAmount>50000))c.send(m);
+}
+function send(m,except){if(isHost){for(const[id,c]of conns)if(id!==except)push(c,m)}else push(conn,m)}
 
-function hang(){ // drop the room or link; events from the old peer are ignored after this
-  const p=peer;peer=conn=null;room='';clearTimeout(joinT);showRoom();
+function hang(){ // drop every link; events from the old peer are ignored after this
+  const p=peer;peer=conn=null;isHost=false;conns.clear();clearTimeout(joinT);
   if(p)p.destroy();
 }
-function leave(text){ // match over for good: my own game simply goes on alone
-  hang();vs=null;count=0;document.body.classList.remove('vs');fit();overText();
-  if(text)note(text);
-}
-function fail(text){hang();msg(text)}
+function solo(){vs=null;count=0;document.body.classList.remove('vs');$('rival').replaceChildren();fit();overText()} // my own game simply goes on
+function leaveRoom(){hang();room='';rn=0;if(vs)solo();showRoom()}
+function fail(text){leaveRoom();msg(text);if(!multi.open)note(text)}
 
-async function open(id){
+async function newPeer(id){
   hang();
-  const p=peer={destroy(){}}; // placeholder, so closing while the library loads cancels this
+  const p=peer={destroy(){}}; // placeholder, so leaving while the library loads cancels this
   try{
     if(!window.Peer)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='peerjs.min.js';s.onload=ok;s.onerror=()=>{s.remove();no()};document.head.append(s)});
   }catch(e){if(p===peer)fail('연결 기능을 불러오지 못했어요. 인터넷을 확인해 주세요.');return null}
   if(p!==peer)return null;
-  const q=peer=id?new Peer(id,{debug:0}):new Peer({debug:0});
-  q.on('error',e=>{
-    if(q!==peer||conn)return; // once linked, losing the matchmaking server no longer matters
-    if(e.type==='peer-unavailable')fail('그 코드의 방이 없어요. 코드를 다시 확인해 주세요.');
-    else if(e.type==='unavailable-id'&&!room)host();
-    else if(!room)fail('연결하지 못했어요. 잠시 후 다시 해 주세요.');
-  });
-  // phones drop the socket while the player is in a chat app sending the link: get the same room back
-  q.on('disconnected',()=>{if(q===peer&&room&&!conn)setTimeout(wake,1500)});
-  return q;
+  return peer=id?new Peer(id,{debug:0}):new Peer({debug:0});
 }
-function wake(){if(peer&&room&&!conn&&peer.disconnected&&!peer.destroyed)peer.reconnect()}
+function retry(code,tries,text){ // already in the room: keep trying for a while; first time in: say so at once
+  if(!room||tries>=5){fail(text);return}
+  hang();joinT=setTimeout(()=>enter(code,'',tries+1),3000+Math.random()*3000);
+}
+// take the code if it is free, otherwise join whoever has it
+async function enter(code,hello='',tries=0){
+  const q=await newPeer(PRE+code);if(!q)return;
+  q.on('open',()=>{if(q!==peer||isHost)return;isHost=true;room=code;msg(hello);showRoom()});
+  q.on('error',e=>{
+    if(q!==peer)return;
+    if(e.type==='unavailable-id'){if(!conns.size)knock(code,tries)}
+    else if(!isHost)retry(code,tries,'연결하지 못했어요. 잠시 후 다시 해 주세요.');
+  });
+  // phones drop the socket while the player is in a chat app sending the link: get the same code back
+  q.on('disconnected',()=>setTimeout(()=>{if(q===peer)wake()},3000));
+  q.on('connection',c=>{
+    let id=0;
+    c.on('data',d=>{
+      if(q!==peer||!d||typeof d!=='object')return;
+      if(!id){if(d.t==='hi')id=admit(c,d.n);return}
+      const v=vs&&vs.riv.get(id);
+      if(v&&accept(v,d)){send({...d,p:id},id);rematch()}
+    });
+    c.on('close',()=>{if(q===peer&&conns.get(id)===c)gone(id)});
+  });
+}
+function wake(){if(peer&&isHost&&peer.disconnected&&!peer.destroyed)peer.reconnect()}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
 
-async function host(){
-  msg('방을 만드는 중');
-  const code=Array.from(crypto.getRandomValues(new Uint8Array(5)),v=>ABC[v%ABC.length]).join('');
-  const p=await open(PRE+code);if(!p)return;
-  p.on('open',()=>{if(p!==peer||conn)return;room=code;msg('');showRoom()});
-  p.on('connection',c=>c.on('open',()=>{
-    if(p!==peer||conn){c.send({t:'full'});setTimeout(()=>c.close(),500);return}
-    isHost=true;link(c);round(1);
-  }));
-}
-async function join(code){
-  code=code.trim().toUpperCase();
-  if(code.length!==5){msg('방 코드는 다섯 글자예요.');return}
-  if(code===room){msg('내가 만든 방이에요. 코드를 상대에게 보내 주세요.');return}
-  msg('연결하는 중');
-  const p=await open();if(!p)return;
-  joinT=setTimeout(()=>{if(p===peer&&!vs)fail('연결하지 못했어요. 와이파이나 통신망이 막고 있을 수 있어요.')},20000);
+async function knock(code,tries){
+  const p=await newPeer();if(!p)return;
+  pend=code;
+  joinT=setTimeout(()=>{if(p===peer)retry(code,tries,'연결하지 못했어요. 와이파이나 통신망이 막고 있을 수 있어요.')},room?12000:20000);
+  p.on('error',e=>{
+    if(p!==peer||conn)return;
+    if(e.type==='peer-unavailable'&&tries<5)enter(code,'',tries+1); // they left just now, so the code is free
+    else retry(code,tries,'연결하지 못했어요. 잠시 후 다시 해 주세요.');
+  });
   p.on('open',()=>{
     if(p!==peer||conn)return;
     const c=p.connect(PRE+code,{reliable:true,serialization:'json'});
-    c.on('open',()=>{if(p===peer){isHost=false;link(c)}});
+    c.on('open',()=>{if(p===peer){conn=c;heard=performance.now();push(c,{t:'hi',n:rn})}});
+    c.on('data',d=>{if(c===conn)fromHost(d)});
+    c.on('close',()=>{if(c===conn)lost()});
   });
 }
-function link(c){
-  conn=c;
-  c.on('data',d=>{if(c===conn)recv(d)});
-  c.on('close',()=>{if(c===conn)vs?leave('상대가 나갔어요'):fail('연결이 끊겼어요.')});
+function lost(){ // the room holder is gone: go back in with the same code, keeping my game and round
+  if(!room){fail('연결이 끊겼어요.');return}
+  hang();if(vs)solo();
+  note('방에 다시 연결하는 중');
+  joinT=setTimeout(()=>enter(room),Math.random()*800);
 }
-function round(n){ // the host picks the round number; pictures from another round are ignored
-  if(isHost)send({t:'start',n});
-  clearTimeout(joinT);
-  vs={n,me:false,you:false,seen:performance.now(),away:false,riv:{skin:0,score:0,combo:0,danger:0,over:false,map:new Map()}};
-  document.body.classList.add('vs');msg('');
+
+// room holder: someone came in / went out
+function admit(c,n){
+  if(conns.size>=MAX-1){push(c,{t:'full'});setTimeout(()=>c.close(),500);return 0}
+  const id=nextId++,fresh=!rn||(n!==rn&&allOver());
+  conns.set(id,c);
+  if(fresh){addRival(id);newRound();return id}
+  // a round is on: they join it (or carry on where they were); no one else is disturbed
+  push(c,{t:'start',n:rn});
+  if(vs)for(const[p,v]of vs.riv)if(v.last)push(c,{...v.last,p});
+  addRival(id);overText();sendState();note('상대가 들어왔어요');
+  return id;
+}
+function gone(id){
+  conns.delete(id);send({t:'bye',p:id});dropRival(id);rematch();
+}
+function newRound(){const n=1+Math.floor(Math.random()*1e9);send({t:'start',n});begin(n)}
+function rematch(){if(isHost&&vs&&ready&&allOver()&&rivals().every(v=>v.ready||v.away))newRound()}
+
+function blank(){return{skin:0,score:0,combo:0,danger:0,over:false,ready:false,last:null,map:new Map()}}
+function addRival(id){
+  if(!vs){vs={riv:new Map()};document.body.classList.add('vs')}
+  let v=vs.riv.get(id);if(v)return v;
+  const el=document.createElement('div');el.className='riv';
+  el.innerHTML='<canvas aria-hidden="true"></canvas><div class="stat"><span></span><b>0</b><small></small></div>';
+  v={...blank(),away:false,seen:performance.now(),el,cv:el.querySelector('canvas'),name:el.querySelector('span'),num:el.querySelector('b'),txt:el.querySelector('small')};
+  vs.riv.set(id,v);$('rival').append(el);fit();return v;
+}
+function dropRival(id){
+  const v=vs&&vs.riv.get(id);if(!v)return;
+  v.el.remove();vs.riv.delete(id);
+  if(vs.riv.size){note('한 명이 나갔어요');fit();overText()}
+  else{solo();note('상대가 나갔어요. 같은 코드로 다시 들어올 수 있어요')}
+}
+function begin(n){
+  rn=n;ready=false;
+  for(const v of rivals())Object.assign(v,blank());
   if(multi.open)multi.close();
   if(skins.open)skins.close();
-  reset();count=3;fit();overText();cv.focus();
+  msg('');showRoom();reset();count=3;fit();overText();cv.focus();
 }
 function again(){
-  if(!vs){reset();return}
-  if(!over||!vs.riv.over||vs.me)return;
-  vs.me=true;send({t:'again',n:vs.n});overText();rematch();
+  if(!vs){rn=0;reset();return}
+  if(ready||!allOver())return;
+  ready=true;send({t:'again',n:rn});overText();rematch();
 }
-function rematch(){if(isHost&&vs.me&&vs.you)round(vs.n+1)}
 
 // everything below comes from another person's browser: check every value before using it
-function recv(d){
+function fromHost(d){
   if(!d||typeof d!=='object')return;
-  if(d.t==='full'){fail('이미 두 명이 하고 있는 방이에요.');return}
-  if(d.t==='start'){if(!isHost&&num(d.n,1,1e6)&&(!vs||d.n>vs.n))round(d.n);return}
+  heard=performance.now();
+  if(d.t==='full'){fail('방이 꽉 찼어요. '+MAX+'명까지 들어올 수 있어요.');return}
+  if(d.t==='start'){
+    if(!num(d.n,1,1e9+1))return;
+    clearTimeout(joinT);room=pend;addRival(0);
+    if(d.n!==rn)begin(d.n);else{showRoom();overText()}
+    return;
+  }
   if(!vs)return;
-  vs.seen=performance.now();
-  if(d.t==='p'){vs.away=d.h===true;return}
-  if(d.n!==vs.n)return;
-  if(d.t==='again'){vs.you=true;overText();rematch();return}
-  if(d.t!=='s'||!Array.isArray(d.b)||d.b.length>90)return;
-  const v=vs.riv,was=v.over,map=new Map();
-  if(SKINS[d.k]&&Number.isInteger(d.k))v.skin=d.k;
+  const p=d.p===undefined?0:d.p;
+  if(!Number.isInteger(p)||p<0)return;
+  if(d.t==='bye'){if(p)dropRival(p);return}
+  if(!vs.riv.has(p)&&vs.riv.size>=MAX-1)return;
+  accept(addRival(p),d);
+}
+function accept(v,d){ // true if the message was good (the room holder then passes it on)
+  v.seen=performance.now();
+  if(d.t==='p'){v.away=d.h===true;return true}
+  if(d.n!==rn)return false;
+  if(d.t==='again'){v.ready=true;overText();return true}
+  if(d.t!=='s'||!Array.isArray(d.b)||d.b.length>90)return false;
+  const was=v.over,map=new Map();
+  if(Number.isInteger(d.k)&&SKINS[d.k])v.skin=d.k;
   if(num(d.sc,0,1e9))v.score=Math.floor(d.sc);
   v.combo=num(d.c,0,999)?Math.floor(d.c):0;
   v.danger=num(d.d,0,1)?d.d:0;v.over=d.o===true;
-  for(const a of d.b){ // [id, level, radius, happy, x,y x10]
-    if(!Array.isArray(a)||a.length!==24||!a.every(n=>num(n,-2000,1e9))||!num(a[1],0,12)||!num(a[2],1,300))continue;
+  for(const a of d.b){ // [id, level, radius, happy, then x,y ten times]
+    if(!Array.isArray(a)||a.length!==24||!a.every(n=>num(n,-2000,1e9))||!num(a[1],0,12)||!num(a[2],1,300))return false;
     const old=v.map.get(a[0]),to=a.slice(4);
     map.set(a[0],{k:a[1]|0,R:a[2],joy:!!a[3],to,at:old?old.at:to.slice()});
   }
-  v.map=map;
+  v.map=map;v.last=d;
   if(v.over!==was)overText();
+  return true;
 }
+const slow=()=>(vs.riv.size+1)/2; // more people, fewer pictures a second, so the room holder's upload stays small
 function sendState(){
-  if(!vs||!conn||!conn.open)return;
+  if(!vs)return;
   sendT=0;
-  if(conn.dataChannel&&conn.dataChannel.bufferedAmount>50000)return; // slow line: skip pictures instead of piling them up
-  send({t:'s',n:vs.n,k:skin,sc:score,c:comboT>0?combo:0,d:Math.min(1,danger/LIMIT),o:over,b:blobs.map(b=>{
+  send({t:'s',n:rn,k:skin,sc:score,c:comboT>0?combo:0,d:Math.min(1,danger/LIMIT),o:over,b:blobs.map(b=>{
     const a=[b.id,b.k,Math.round(b.R),b.joy>0?1:0];
     for(let i=0;i<N;i+=2)a.push(Math.round(b.x[i]),Math.round(b.y[i])); // every other outline point is plenty at this size
     return a;
   })});
 }
 function vsFrame(dt){
-  sendT+=dt;if(sendT>=SEND)sendState();
-  const c=$('rv').getContext('2d'),v=vs.riv,theme=SKINS[v.skin],ease=Math.min(1,dt*16);
-  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,c.canvas.width,c.canvas.height);c.setTransform(rscale,0,0,rscale,0,0);
+  sendT+=dt;if(sendT>=SEND*slow())sendState();
+  const ease=Math.min(1,dt*16/slow()),many=vs.riv.size>1;let i=0;
+  for(const v of vs.riv.values()){i++;paintRival(v,ease,many?'상대 '+i:'상대')}
+}
+function paintRival(v,ease,name){
+  const c=v.cv.getContext('2d'),theme=SKINS[v.skin];
+  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,v.cv.width,v.cv.height);c.setTransform(v.scale,0,0,v.scale,0,0);
   drawJar(c,theme,v.danger);
   for(const b of v.map.values()){
     const p=b.at,n=p.length/2,shape=new Path2D();let cx=0,cy=0;
@@ -816,39 +888,48 @@ function vsFrame(dt){
     shape.closePath();
     paintPiece(c,theme,b.k,cx,cy,b.R,shape,false,b.joy,cx,cy);
   }
-  const quiet=performance.now()-vs.seen>5000;
-  const text=v.over?'끝났어요':quiet?'응답이 없어요':vs.away?'자리 비움':v.combo>1?'콤보 x'+v.combo:'';
-  if($('rivScore').textContent!==String(v.score))$('rivScore').textContent=v.score;
-  if($('rivNote').textContent!==text)$('rivNote').textContent=text;
+  const quiet=performance.now()-v.seen>5000;
+  const text=v.over?'끝났어요':quiet?'응답 없음':v.away?'자리 비움':v.combo>1?'콤보 x'+v.combo:'';
+  for(const[el,t]of[[v.name,name],[v.num,String(v.score)],[v.txt,text]])if(el.textContent!==t)el.textContent=t;
 }
 function overText(){
-  const btn=$('retry');let title='꽉 찼다!',sub='',label='다시 하기';
+  const btn=$('retry'),done=!vs||allOver();let title='꽉 찼다!',sub='',label='다시 하기';
   if(vs){
-    const r=vs.riv;label='다시 대결';
-    if(!r.over)sub='상대가 끝나길 기다리는 중';
+    const r=rivals(),top=Math.max(...r.map(v=>v.score)),rank=1+r.filter(v=>v.score>score).length;label='다시 대결';
+    if(!done)sub='상대가 끝나길 기다리는 중';
     else{
-      title=score>r.score?'이겼다!':score<r.score?'졌다!':'비겼다!';
-      sub='상대 점수 '+r.score;
-      if(vs.me)label='상대를 기다리는 중';else if(vs.you)sub+=' · 상대가 다시 하재요';
+      title=score>top?'이겼다!':score===top?'비겼다!':r.length>1?rank+'등!':'졌다!';
+      sub=(r.length>1?'상대 최고 점수 ':'상대 점수 ')+top;
+      if(ready)label='상대를 기다리는 중';else if(r.some(v=>v.ready))sub+=' · 상대가 다시 하재요';
     }
   }
   $('ot').textContent=title;$('overNote').textContent=sub;btn.textContent=label;
-  btn.hidden=!!vs&&!vs.riv.over;btn.disabled=!!vs&&vs.me;
+  btn.hidden=!done;btn.disabled=!!vs&&ready;
 }
 setInterval(()=>{ // still-here signal; also runs in a background tab, where drawing stops
   if(!vs)return;
   send({t:'p',h:document.hidden});
-  if(performance.now()-vs.seen>30000)leave('상대와 연결이 끊겼어요');
+  const now=performance.now();
+  if(isHost){for(const[id,c]of[...conns])if(vs&&now-vs.riv.get(id).seen>QUIET){gone(id);c.close()}rematch()}
+  else if(conn&&now-heard>QUIET)lost();
 },1000);
 addEventListener('pagehide',()=>{if(peer)peer.destroy()});
 
-$('multiBtn').addEventListener('click',()=>{held=hover=null;if(!peer)msg('');showRoom();multi.showModal();draw()});
+$('multiBtn').addEventListener('click',()=>{held=hover=null;if(!peer||vs)msg('');showRoom();multi.showModal();draw()});
 $('multiClose').addEventListener('click',()=>multi.close());
-multi.addEventListener('close',()=>{if(!room&&!vs)hang()}); // closing while still connecting cancels it
-$('hostBtn').addEventListener('click',host);
-$('joinForm').addEventListener('submit',e=>{e.preventDefault();join($('codeIn').value)});
-$('roomClose').addEventListener('click',()=>{hang();msg('')});
-$('leave').addEventListener('click',()=>leave('혼자 하기로 돌아왔어요'));
+multi.addEventListener('close',()=>{if(!room)hang()}); // closing while still connecting cancels it
+$('hostBtn').addEventListener('click',()=>{
+  msg('방을 만드는 중');
+  enter(Array.from(crypto.getRandomValues(new Uint8Array(5)),v=>ABC[v%ABC.length]).join(''));
+});
+$('joinForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const code=$('codeIn').value.trim().toUpperCase();
+  if(!/^[A-Z0-9]{5}$/.test(code)){msg('방 코드는 영어와 숫자 다섯 글자예요.');return}
+  msg('연결하는 중');
+  enter(code,'지금은 방에 아무도 없어요. 상대가 이 코드로 들어오면 시작해요.');
+});
+$('roomClose').addEventListener('click',()=>{$('codeIn').value=room;leaveRoom();msg('방에서 나왔어요. 같은 코드로 다시 들어갈 수 있어요.')});
 $('invite').addEventListener('click',async()=>{
   const url=location.origin+location.pathname+'#room='+room;
   try{

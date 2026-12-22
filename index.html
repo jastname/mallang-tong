@@ -122,7 +122,7 @@ body.vs #again{display:none}
       <p>각자 자기 통을 채우고, 상대 통은 옆에서 구경해요. 모두 끝나면 점수가 가장 높은 사람이 이겨요.</p>
       <button id="hostBtn" class="go">방 만들기</button>
       <form id="joinForm"><input id="codeIn" aria-label="방 코드" placeholder="방 코드" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false"><button>참가</button></form>
-      <small>기기끼리 직접 연결돼서 상대에게 내 IP 주소가 전달될 수 있어요. 아는 사람과 하세요.</small>
+      <small>기기끼리 직접 연결돼서 상대에게 내 IP 주소가 전달될 수 있어요. 직접 연결이 막히면 공개 중계 서버로 게임 화면을 주고받아요. 아는 사람과 하세요.</small>
     </div>
     <div id="mRoom" hidden>
       <b id="roomCode"></b>
@@ -707,8 +707,81 @@ function push(c,m){ // slow line: skip pictures instead of piling them up
 function send(m,except){if(isHost){for(const[id,c]of conns)if(id!==except)push(c,m)}else push(conn,m)}
 
 function hang(){ // drop every link; events from the old peer are ignored after this
-  const p=peer;peer=conn=null;isHost=false;conns.clear();clearTimeout(joinT);
+  const p=peer,m=mq,mine=conn;peer=conn=mq=null;isHost=false;conns.clear();clearTimeout(joinT);clearTimeout(relayT);
+  for(const c of [...links.values()])c.close();
+  if(mine&&mine.relay)mine.close(); // tells the room holder I left
+  if(m)m.close();
   if(p)p.destroy();
+}
+
+// Fallback for networks that block direct links (mobile data, offices): the same messages go through a public MQTT
+// broker over a secure WebSocket. ponytail: free test broker, no uptime promise; swap RELAY for an own broker if it gets busy
+const RELAY='wss://broker.hivemq.com:8884/mqtt',TOPIC='mallangtong/';
+let mq=null,relayT=0,patience=6000; // patience: ms to wait for a direct link before using the relay
+const links=new Map(); // relayed links: guest id -> link
+// MQTT 3.1.1, only what a room needs: connect, subscribe to one topic, publish, ping
+function mqtt(sub,onMsg,onUp,onDown){
+  const s=new WebSocket(RELAY,'mqtt'),te=new TextEncoder(),td=new TextDecoder();let buf=new Uint8Array(0),up=false;
+  s.binaryType='arraybuffer';
+  const str=t=>{const b=te.encode(t);return[b.length>>8,b.length&255,...b]};
+  const pkt=(head,body)=>{
+    if(s.readyState!==1)return;
+    const len=[];let n=body.length;do{const x=n%128;n=Math.floor(n/128);len.push(n?x|128:x)}while(n);
+    s.send(new Uint8Array([head,...len,...body]));
+  };
+  const ping=setInterval(()=>pkt(0xC0,[]),20000);
+  s.onopen=()=>pkt(0x10,[...str('MQTT'),4,2,0,60,...str('mt'+rid())]);
+  s.onmessage=e=>{
+    const add=new Uint8Array(e.data),all=new Uint8Array(buf.length+add.length);all.set(buf);all.set(add,buf.length);buf=all;
+    for(;;){
+      let i=1,n=0,m=1,b;
+      do{if(i>=buf.length)return;b=buf[i++];n+=(b&127)*m;m*=128}while(b&128&&i<5);
+      if(n>60000){s.close();return}
+      if(buf.length<i+n)return;
+      const kind=buf[0]>>4,p=buf.slice(i,i+n);buf=buf.slice(i+n);
+      if(kind===2){if(p[1]===0)pkt(0x82,[0,1,...str(sub),0]);else s.close()}
+      else if(kind===9){up=true;onUp()}
+      else if(kind===3){let d;try{d=JSON.parse(td.decode(p.subarray(2+(p[0]<<8|p[1]))))}catch(_){continue}if(d&&typeof d==='object')onMsg(d)}
+    }
+  };
+  s.onclose=()=>{clearInterval(ping);onDown()};
+  return{pub(topic,d){if(up)pkt(0x30,[...str(topic),...te.encode(JSON.stringify(d))])},close(){s.close()},full:()=>s.bufferedAmount>50000};
+}
+const rid=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),v=>'abcdefghijklmnopqrstuvwxyz234567'[v%32]).join('');
+function relayLink(out,done){ // looks like a PeerJS connection, so the rest of the code need not care
+  const on={data:[],close:[]},last={},c={relay:true,open:true,on(e,f){on[e].push(f)},
+    send(m){
+      if(m.t==='s'){const p=m.p||0,t=performance.now();if(t-(last[p]||0)<150||(mq&&mq.full()))return;last[p]=t} // fewer pictures: it is a shared server
+      out(m);
+    },
+    get(m){if(m.t==='x')c.end();else on.data.forEach(f=>f(m))},
+    close(){if(c.open){out({t:'x'});c.end()}},
+    end(){if(!c.open)return;c.open=false;done();on.close.forEach(f=>f())}};
+  return c;
+}
+function listen(code,serve){ // room holder: also answer people who can only come through the relay
+  const me=mq=mqtt(TOPIC+code+'/host',e=>{
+    const m=e.m,g=e.g;
+    if(me!==mq||typeof g!=='string'||!/^[a-z2-7]{12}$/.test(g)||!m||typeof m!=='object')return;
+    let c=links.get(g);
+    if(!c){
+      if(m.t!=='hi'||links.size>MAX+2)return;
+      c=relayLink(d=>(mq||me).pub(TOPIC+code+'/'+g,d),()=>links.delete(g));
+      links.set(g,c);serve(c);
+    }
+    c.get(m);
+  },()=>{},()=>{if(me===mq)setTimeout(()=>{if(me===mq)listen(code,serve)},4000)});
+}
+function viaRelay(code,p){
+  if(p!==peer||conn||mq)return;
+  msg('직접 연결이 막혀 있어서 중계로 연결하는 중');
+  const g=rid(),up=TOPIC+code+'/host',c=relayLink(m=>me.pub(up,{g,m}),()=>{});
+  c.on('data',d=>{if(c===conn)fromHost(d)});
+  c.on('close',()=>{if(c===conn)lost()});
+  const me=mq=mqtt(TOPIC+code+'/'+g,m=>c.get(m),()=>{
+    if(me!==mq||conn)return;
+    patience=1000;conn=c;heard=performance.now();push(c,{t:'hi',n:rn});
+  },()=>{if(me===mq){mq=null;c.end()}});
 }
 function solo(){vs=null;count=0;document.body.classList.remove('vs');$('rival').replaceChildren();fit();overText()} // my own game simply goes on
 function leaveRoom(){hang();room='';rn=0;if(vs)solo();showRoom()}
@@ -730,7 +803,7 @@ function retry(code,tries,text){ // already in the room: keep trying for a while
 // take the code if it is free, otherwise join whoever has it
 async function enter(code,hello='',tries=0){
   const q=await newPeer(PRE+code);if(!q)return;
-  q.on('open',()=>{if(q!==peer||isHost)return;isHost=true;room=code;msg(hello);showRoom()});
+  q.on('open',()=>{if(q!==peer||isHost)return;isHost=true;room=code;msg(hello);showRoom();listen(code,serve)});
   q.on('error',e=>{
     if(q!==peer)return;
     if(e.type==='unavailable-id'){if(!conns.size)knock(code,tries)}
@@ -738,7 +811,7 @@ async function enter(code,hello='',tries=0){
   });
   // phones drop the socket while the player is in a chat app sending the link: get the same code back
   q.on('disconnected',()=>setTimeout(()=>{if(q===peer)wake()},3000));
-  q.on('connection',c=>{
+  const serve=c=>{
     let id=0;
     c.on('data',d=>{
       if(q!==peer||!d||typeof d!=='object')return;
@@ -747,7 +820,8 @@ async function enter(code,hello='',tries=0){
       if(v&&accept(v,d)){send({...d,p:id},id);rematch()}
     });
     c.on('close',()=>{if(q===peer&&conns.get(id)===c)gone(id)});
-  });
+  };
+  q.on('connection',serve);
 }
 function wake(){if(peer&&isHost&&peer.disconnected&&!peer.destroyed)peer.reconnect()}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
@@ -758,13 +832,19 @@ async function knock(code,tries){
   joinT=setTimeout(()=>{if(p===peer)retry(code,tries,'연결하지 못했어요. 와이파이나 통신망이 막고 있을 수 있어요.')},room?12000:20000);
   p.on('error',e=>{
     if(p!==peer||conn)return;
+    if(e.type==='webrtc'){viaRelay(code,p);return}
     if(e.type==='peer-unavailable'&&tries<5)enter(code,'',tries+1); // they left just now, so the code is free
     else retry(code,tries,'연결하지 못했어요. 잠시 후 다시 해 주세요.');
   });
   p.on('open',()=>{
     if(p!==peer||conn)return;
     const c=p.connect(PRE+code,{reliable:true,serialization:'json'});
-    c.on('open',()=>{if(p===peer){conn=c;heard=performance.now();push(c,{t:'hi',n:rn})}});
+    relayT=setTimeout(()=>viaRelay(code,p),patience);
+    c.on('open',()=>{
+      if(p!==peer||conn){c.close();return}
+      const m=mq;mq=null;if(m)m.close(); // direct link won
+      conn=c;heard=performance.now();push(c,{t:'hi',n:rn});
+    });
     c.on('data',d=>{if(c===conn)fromHost(d)});
     c.on('close',()=>{if(c===conn)lost()});
   });
@@ -838,11 +918,12 @@ function fromHost(d){
   if(!Number.isInteger(p)||p<0)return;
   if(d.t==='bye'){if(p)dropRival(p);return}
   if(!vs.riv.has(p)&&vs.riv.size>=MAX-1)return;
+  if(d.t==='p'&&!p&&d.n!==rn&&num(d.n,1,1e9+1))begin(d.n);
   accept(addRival(p),d);
 }
 function accept(v,d){ // true if the message was good (the room holder then passes it on)
   v.seen=performance.now();
-  if(d.t==='p'){v.away=d.h===true;return true}
+  if(d.t==='p'){v.away=d.h===true;if(d.r===true&&d.n===rn&&!v.ready){v.ready=true;overText()}return true}
   if(d.n!==rn)return false;
   if(d.t==='again'){v.ready=true;overText();return true}
   if(d.t!=='s'||!Array.isArray(d.b)||d.b.length>90)return false;
@@ -860,7 +941,7 @@ function accept(v,d){ // true if the message was good (the room holder then pass
   if(v.over!==was)overText();
   return true;
 }
-const slow=()=>(vs.riv.size+1)/2; // more people, fewer pictures a second, so the room holder's upload stays small
+const slow=()=>(vs.riv.size+1)/2*(conn&&conn.relay?2:1); // more people, fewer pictures a second, so the room holder's upload stays small
 function sendState(){
   if(!vs)return;
   sendT=0;
@@ -908,12 +989,16 @@ function overText(){
 }
 setInterval(()=>{ // still-here signal; also runs in a background tab, where drawing stops
   if(!vs)return;
-  send({t:'p',h:document.hidden});
+  send({t:'p',h:document.hidden,n:rn,r:ready}); // round and rematch are repeated here in case the relay lost a message
   const now=performance.now();
   if(isHost){for(const[id,c]of[...conns])if(vs&&now-vs.riv.get(id).seen>QUIET){gone(id);c.close()}rematch()}
-  else if(conn&&now-heard>QUIET)lost();
+  else if(conn){
+    if(now-heard>QUIET){lost();return}
+    for(const[id,v]of[...vs.riv])if(id&&vs&&now-v.seen>QUIET)dropRival(id);
+  }
 },1000);
-addEventListener('pagehide',()=>{if(peer)peer.destroy()});
+addEventListener('pagehide',hang);
+addEventListener('pageshow',e=>{if(e.persisted&&room)lost()});
 
 $('multiBtn').addEventListener('click',()=>{held=hover=null;if(!peer||vs)msg('');showRoom();multi.showModal();draw()});
 $('multiClose').addEventListener('click',()=>multi.close());

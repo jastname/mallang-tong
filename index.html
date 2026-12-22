@@ -150,7 +150,7 @@ const cv=$('cv'),g=cv.getContext('2d'),main=document.querySelector('main'),skins
 const W=402,H=615,X0=26,X1=376,Y1=587,CR=80,TOPY=16,SY=78,DL=168,N=20,TAU=Math.PI*2;
 const GRAV=750,UP=420,STEP=1/360,BOUNCE=.42,WOB=.994,GRACE=1.5,LIMIT=2.5,SHELF=4,ZONE=132,FLY=.4,GAP=.16; // GAP: seconds between chained merges
 // states: shelf = waiting on the top line, fly = just thrown (near weightless), free = falling into the jar
-const KE=.5,KA=.05,KS=.02; // edge / pressure / shape-memory stiffness per substep: lower = squishier; KS pulls folded rings back to round
+const KE=.5,KA=.05,KS=.1; // edge / pressure / shape-memory stiffness per substep: lower = squishier; KS pulls a ring back to round, only while it is folded
 // Indexes are saved in mallang-skin. req is the highest piece level needed to unlock (10 = 1024, 11 = 2048, 12 = two 2048s merged); how is the hint shown while locked.
 const SKINS=[
   {
@@ -324,13 +324,15 @@ function step(h){
     }
     const lam=(Math.PI*b.R*b.R-area(b))/(s||1)*KA;
     for(let i=0;i<N;i++){X[i]+=lam*gx[i];Y[i]+=lam*gy[i]}
-    // shape memory: pull each point toward its spot on a round ring (best-fit rotation), so a ring that folded over itself untangles
+    // shape memory, only while the outline folds over itself (always on, it kills the wobble): pull each point toward its spot on a round ring (best-fit rotation), so a ring that folded over itself untangles
     let cx=0,cy=0,sc=0,ss=0;
     for(let i=0;i<N;i++){cx+=X[i];cy+=Y[i]}
     cx/=N;cy/=N;
     for(let i=0;i<N;i++){const dx=X[i]-cx,dy=Y[i]-cy;sc+=dx*CS[i]+dy*SN[i];ss+=dy*CS[i]-dx*SN[i]}
     const h0=Math.hypot(sc,ss)||1,c0=sc/h0*b.R,s0=ss/h0*b.R;
-    for(let i=0;i<N;i++){X[i]+=(cx+CS[i]*c0-SN[i]*s0-X[i])*KS;Y[i]+=(cy+SN[i]*c0+CS[i]*s0-Y[i])*KS}
+    let fold=false;
+    for(let i=0;i<N&&!fold;i++){const j=(i+1)%N;fold=(X[i]-cx)*(Y[j]-cy)-(X[j]-cx)*(Y[i]-cy)<=0}
+    if(fold)for(let i=0;i<N;i++){X[i]+=(cx+CS[i]*c0-SN[i]*s0-X[i])*KS;Y[i]+=(cy+SN[i]*c0+CS[i]*s0-Y[i])*KS}
     box(b);
   }
   let gone=false;mcd-=h;

@@ -29,7 +29,7 @@ main{position:relative;display:grid;place-items:center;min-height:0;overflow:hid
 #over button{background:var(--bg);color:var(--ink)}
 #skinBtn{display:inline-flex;align-items:center;gap:6px;margin-left:auto;padding:0 12px}
 #skinBtn+#again{margin-left:0}
-#skins{
+#skins,#multi{
   --skin-paper:#fff9e7;--skin-ink:#32241f;--skin-muted:#6d5346;--skin-rule:#c0a78c;
   --skin-selected:#ffecab;--skin-mark:#8c3929;--skin-backdrop:#231b24a0;
   --skin-pad:16px;--skin-gap:8px;--skin-radius:8px;--skin-width:400px;
@@ -40,12 +40,12 @@ main{position:relative;display:grid;place-items:center;min-height:0;overflow:hid
   color:var(--skin-ink);background:var(--skin-paper);box-shadow:5px 5px 0 var(--skin-ink);
   overscroll-behavior:contain;
 }
-#skins::backdrop{background:var(--skin-backdrop)}
+#skins::backdrop,#multi::backdrop{background:var(--skin-backdrop)}
 .skin-heading{
   display:flex;align-items:center;justify-content:space-between;gap:var(--skin-gap);
   padding-bottom:var(--skin-gap);border-bottom:2px solid var(--skin-ink);
 }
-#st{margin:0;font-size:var(--skin-title);line-height:1;font-weight:400}
+#st,#mt{margin:0;font-size:var(--skin-title);line-height:1;font-weight:400}
 #skinList{display:grid;border-bottom:2px solid var(--skin-ink)}
 .skin-card{
   display:grid;grid-template-columns:minmax(0,1fr) minmax(104px,46%);align-items:center;gap:var(--skin-gap);
@@ -55,28 +55,83 @@ main{position:relative;display:grid;place-items:center;min-height:0;overflow:hid
 .skin-card:enabled:hover,.skin-card:enabled:active,.skin-card[aria-pressed=true]{background:var(--skin-selected)}
 .skin-card[aria-pressed=true]{box-shadow:inset 3px 0 var(--skin-mark)}
 .skin-card:disabled{cursor:default}
-#skins button:focus-visible{position:relative;outline:2px solid var(--skin-mark);outline-offset:-2px}
+#skins button:focus-visible,#multi button:focus-visible{position:relative;outline:2px solid var(--skin-mark);outline-offset:-2px}
 .skin-preview{display:block;width:100%;height:auto}
 .skin-caption{display:grid;gap:3px;line-height:1.1}
 .skin-name{font-size:var(--skin-name)}
 .skin-status{color:var(--skin-muted);font-size:var(--skin-status)}
 .skin-card[aria-pressed=true] .skin-status{color:var(--skin-mark)}
-#skinClose,#privacy{padding:0 12px;border:1px solid var(--skin-ink);border-radius:4px;color:inherit;background:transparent}
-#skinClose:hover,#privacy:hover{background:var(--skin-selected)}
+#skinClose,#privacy,#multi button{padding:0 12px;border:1px solid var(--skin-ink);border-radius:4px;color:inherit;background:transparent}
+#skinClose:hover,#privacy:hover,#multi button:hover{background:var(--skin-selected)}
 #privacy{margin-top:var(--skin-gap)}
-@media(max-width:360px){#skins{--skin-pad:12px}}
+@media(max-width:360px){#skins,#multi{--skin-pad:12px}}
+/* play together (web only): room dialog, rival panel, notice */
+[hidden]{display:none!important}
+#multiBtn{display:inline-flex;align-items:center;gap:6px;padding:0 12px;margin-left:auto}
+#multiBtn:not([hidden])+#skinBtn{margin-left:0}
+#multi p{margin:12px 0;font-size:17px}
+#multi small{display:block;margin-top:12px;color:var(--skin-muted);font-size:14px}
+#multi .go{width:100%;background:var(--skin-ink);color:var(--skin-paper)}
+#multi .go:hover{background:var(--skin-mark)}
+#joinForm{display:flex;gap:var(--skin-gap);margin-top:var(--skin-gap)}
+#codeIn{flex:1;font:inherit;font-size:20px;text-transform:uppercase;letter-spacing:.12em;min-height:44px;padding:0 12px;border:1px solid var(--skin-ink);border-radius:4px;background:#fff;color:inherit}
+#codeIn::placeholder{letter-spacing:0;text-transform:none;color:var(--skin-muted)}
+#roomCode{display:block;margin:14px 0 10px;text-align:center;font-size:48px;line-height:1.1;font-weight:400;letter-spacing:.12em}
+#roomClose{width:100%;margin-top:var(--skin-gap)}
+#mMsg:empty{display:none}
+#rival{display:none}
+main.vs{grid-template-columns:auto auto;justify-content:center;column-gap:16px}
+main.vs #rival{display:grid;justify-items:center;gap:8px;text-align:center}
+main.vs #over{grid-area:1/1/2/2}
+main.tall{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+main.tall #rival{grid-area:1/1;grid-template-columns:auto auto auto;align-items:center;gap:14px;text-align:left}
+main.tall #cv,main.tall #over{grid-area:2/1/3/2}
+#rival .stat b{font-size:28px}
+#rivNote{display:block;min-height:18px;font-size:14px}
+#leave{font-size:15px;padding:0 14px}
+body.vs #again,body.vs #multiBtn{display:none}
+body.vs #multiBtn:not([hidden])+#skinBtn{margin-left:auto}
+#overNote:empty{display:none}
+#note{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:3;padding:10px 18px;border-radius:22px;background:var(--ink);color:#fff;white-space:nowrap}
+@media(max-width:480px){
+  body.web header{column-gap:12px}
+  body.web header .stat b{font-size:26px}
+  body.web header .btn-text{display:none}
+}
 </style>
 </head>
 <body>
 <header>
   <div class="stat"><span>점수</span><b id="score">0</b></div>
   <div class="stat"><span>최고</span><b id="best">0</b></div>
-  <button id="skinBtn" aria-haspopup="dialog" aria-controls="skins"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8.5" cy="9" r="4.5"/><circle cx="15.5" cy="15" r="5.5"/></svg>스킨</button>
+  <button id="multiBtn" aria-label="같이 하기" aria-haspopup="dialog" aria-controls="multi" hidden><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="3"/><circle cx="17" cy="7" r="3"/><path d="M2 19v-1a5 5 0 0 1 10 0v1M12 18a5 5 0 0 1 10 0v1"/></svg><span class="btn-text">같이 하기</span></button>
+  <button id="skinBtn" aria-label="스킨" aria-haspopup="dialog" aria-controls="skins"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8.5" cy="9" r="4.5"/><circle cx="15.5" cy="15" r="5.5"/></svg><span class="btn-text">스킨</span></button>
   <button id="again" aria-label="새 판" title="새 판"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
 </header>
 <main>
   <canvas id="cv" tabindex="0" aria-label="게임 화면. 좌우 화살표로 조각을 고르고 스페이스로 떨어뜨린다."></canvas>
-  <div id="over" role="dialog" aria-modal="true" aria-labelledby="ot"><div><h2 id="ot">꽉 찼다!</h2><p>점수 <b id="final">0</b></p><button id="retry">다시 하기</button></div></div>
+  <div id="over" role="dialog" aria-modal="true" aria-labelledby="ot"><div><h2 id="ot">꽉 찼다!</h2><p>점수 <b id="final">0</b></p><p id="overNote" role="status"></p><button id="retry">다시 하기</button></div></div>
+  <section id="rival" aria-label="상대 화면">
+    <canvas id="rv" aria-hidden="true"></canvas>
+    <div class="stat"><span>상대</span><b id="rivScore">0</b><small id="rivNote"></small></div>
+    <button id="leave">나가기</button>
+  </section>
+  <dialog id="multi" aria-labelledby="mt">
+    <div class="skin-heading"><h2 id="mt" tabindex="-1" autofocus>같이 하기</h2><button id="multiClose">닫기</button></div>
+    <div id="mHome">
+      <p>각자 자기 통을 채우고, 상대 통은 옆에서 구경해요. 둘 다 끝나면 점수가 높은 쪽이 이겨요.</p>
+      <button id="hostBtn" class="go">방 만들기</button>
+      <form id="joinForm"><input id="codeIn" aria-label="방 코드" placeholder="방 코드" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false"><button>참가</button></form>
+      <small>두 기기가 직접 연결돼서 상대에게 내 IP 주소가 전달될 수 있어요. 아는 사람과 하세요.</small>
+    </div>
+    <div id="mRoom" hidden>
+      <b id="roomCode"></b>
+      <button id="invite" class="go">초대 링크 복사</button>
+      <p>상대가 들어오면 바로 시작해요. 창을 닫고 혼자 하면서 기다려도 돼요.</p>
+      <button id="roomClose">방 닫기</button>
+    </div>
+    <p id="mMsg" role="status"></p>
+  </dialog>
   <dialog id="skins" aria-labelledby="st">
     <div class="skin-heading">
       <h2 id="st" tabindex="-1" autofocus>스킨</h2>
@@ -86,10 +141,11 @@ main{position:relative;display:grid;place-items:center;min-height:0;overflow:hid
     <button id="privacy" hidden>광고 설정</button>
   </dialog>
 </main>
+<div id="note" role="status" hidden></div>
 <script>
 {
 const $=id=>document.getElementById(id);
-const cv=$('cv'),g=cv.getContext('2d'),main=document.querySelector('main'),skins=$('skins');
+const cv=$('cv'),g=cv.getContext('2d'),main=document.querySelector('main'),skins=$('skins'),multi=$('multi');
 // world 402 x 615 (was 600 x 860; smaller jar = harder, fills faster); jar interior X0..X1, floor Y1, rounded bottom corners CR; shelf line SY
 const W=402,H=615,X0=26,X1=376,Y1=587,CR=80,TOPY=16,SY=78,DL=168,N=20,TAU=Math.PI*2;
 const GRAV=750,UP=420,STEP=1/360,BOUNCE=.42,WOB=.994,GRACE=1.5,LIMIT=2.5,SHELF=4,ZONE=132,FLY=.4,GAP=.16; // GAP: seconds between chained merges
@@ -128,8 +184,9 @@ let blobs,pops,score,danger,over,spawnT,side=1,best=0,scale=1,acc=0;
 let held=null,hover=null,sel=0,px=0,py=0;
 try{best=+localStorage.getItem('mallang-tong-best')||0}catch(e){}
 
+let uid=0,vs=null,count=0; // vs: running 1:1 match or null; count: seconds left before a match starts
 function mk(cx,cy,k,r,vx,vy,s){
-  const b={k,s,R:r,Rt:rad(k),Rv:0,joy:0,hop:0,age:0,x:new Float32Array(N),y:new Float32Array(N),ox:new Float32Array(N),oy:new Float32Array(N)};
+  const b={id:++uid,k,s,R:r,Rt:rad(k),Rv:0,joy:0,hop:0,age:0,x:new Float32Array(N),y:new Float32Array(N),ox:new Float32Array(N),oy:new Float32Array(N)};
   for(let i=0;i<N;i++){
     const a=i/N*TAU;
     b.x[i]=cx+Math.cos(a)*r;b.y[i]=cy+Math.sin(a)*r;
@@ -312,7 +369,7 @@ function toss(b,tx,ty){
   b.s='fly';b.fly=0;b.age=0;
   if(d<12)setVel(b,0,220);else setVel(b,dx/d*sp,dy/d*sp);
 }
-function end(){over=true;held=null;$('final').textContent=score;save();$('over').classList.add('on');$('retry').focus()}
+function end(){over=true;held=null;$('final').textContent=score;save();$('over').classList.add('on');overText();sendState();$('retry').focus()}
 
 const STICKER_PAPER='#fffaf0',NEON_BODY='#172321';
 
@@ -429,22 +486,26 @@ function preview(canvas,theme){
   }
 }
 
-function draw(){
-  g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height);
-  const sx=shake>.3?(Math.random()-.5)*shake:0,sy=shake>.3?(Math.random()-.5)*shake:0;
-  g.setTransform(scale,0,0,scale,sx*scale,sy*scale);
-  const theme=SKINS[skin],jar=theme.jar;
-  // jar: straight walls, rounded bottom, chute on the right wall
+// jar: straight walls, rounded bottom, chutes on both walls; w = 0..1 how close the pile is to ending the game
+function drawJar(g,theme,w){
+  const jar=theme.jar;
   g.beginPath();g.moveTo(X0-6,6);g.lineTo(X0-6,Y1-CR);g.arcTo(X0-6,Y1+6,X0+CR,Y1+6,CR+6);
   g.lineTo(X1-CR,Y1+6);g.arcTo(X1+6,Y1+6,X1+6,Y1-CR,CR+6);g.lineTo(X1+6,6);g.closePath();
   g.fillStyle=jar;g.fill();g.lineWidth=theme.classic?12:10;g.strokeStyle=theme.classic?'#fff':'#fff2d6';g.lineJoin='round';g.stroke();
   g.fillStyle=jar;g.fillRect(X1-2,SY-34,16,68);g.fillRect(X0-14,SY-34,16,68);
   g.strokeStyle='rgba(255,255,255,.18)';g.lineWidth=2;
   g.beginPath();g.moveTo(X0-10,SY);g.lineTo(X1+10,SY);g.stroke();
-  const w=danger/LIMIT;
   g.setLineDash([12,12]);g.lineWidth=3;
   g.strokeStyle=w>0?`rgba(255,93,115,${.45+.55*w})`:'rgba(255,255,255,.28)';
   g.beginPath();g.moveTo(X0,DL);g.lineTo(X1,DL);g.stroke();g.setLineDash([]);
+}
+
+function draw(){
+  g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height);
+  const sx=shake>.3?(Math.random()-.5)*shake:0,sy=shake>.3?(Math.random()-.5)*shake:0;
+  g.setTransform(scale,0,0,scale,sx*scale,sy*scale);
+  const theme=SKINS[skin];
+  drawJar(g,theme,danger/LIMIT);
 
   const sh=shelf(),pickd=held||hover||(keyNav&&sh[Math.min(sel,sh.length-1)]);
   for(const b of blobs){
@@ -474,13 +535,15 @@ function draw(){
   for(const p of pops){g.globalAlpha=Math.max(0,Math.min(1,p.life*1.5));g.fillText(p.txt,p.x,p.y)}
   g.globalAlpha=1;
   if(danger>0){g.fillStyle='#ff5d73';g.font='60px Jua, sans-serif';g.fillText(Math.ceil(LIMIT-danger),W/2,DL+60)}
+  if(count>0){g.fillStyle='#fff';g.font='120px Jua, sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(Math.ceil(count),W/2,H/2)}
 }
 
 let last=performance.now(),keyNav=false;
 function frame(t){
   const dt=Math.min(1/20,Math.max(0,(t-last)/1000));last=t;
-  if(skins.open){requestAnimationFrame(frame);return}
-  if(!over){
+  if((skins.open||multi.open)&&!vs){requestAnimationFrame(frame);return} // dialogs pause solo play, never a match
+  if(count>0)count-=dt;
+  else if(!over){
     // springy size: overshoots after a merge, then settles (stiffness 260, damping 16)
     for(const b of blobs){b.Rv+=((b.Rt-b.R)*260-b.Rv*16)*dt;b.R=Math.max(b.Rt*.7,b.R+b.Rv*dt);b.joy-=dt;b.hop-=dt}
     comboT-=dt;
@@ -502,15 +565,27 @@ function frame(t){
   for(const r of rings)r.life-=dt*3;
   rings=rings.filter(r=>r.life>0);
   shake*=Math.exp(-dt*14);
-  draw();requestAnimationFrame(frame);
+  draw();if(vs)vsFrame(dt);requestAnimationFrame(frame);
 }
 
-const ro=new ResizeObserver(()=>{
-  const s=Math.max(.3,Math.min((main.clientWidth-16)/W,(main.clientHeight-8)/H)),dpr=devicePixelRatio||1;
-  cv.style.width=W*s+'px';cv.style.height=H*s+'px';
-  cv.width=Math.round(W*s*dpr);cv.height=Math.round(H*s*dpr);scale=cv.width/W;
-  if(skins.open)draw();
-});
+function size(c,s){
+  const dpr=devicePixelRatio||1;
+  c.style.width=W*s+'px';c.style.height=H*s+'px';
+  c.width=Math.round(W*s*dpr);c.height=Math.round(H*s*dpr);return c.width/W;
+}
+function fit(){
+  const mw=main.clientWidth-16,mh=main.clientHeight-8,tall=!!vs&&mw<600;
+  main.classList.toggle('vs',!!vs);main.classList.toggle('tall',tall);
+  let s=Math.min(mw/W,mh/H),r=0;
+  if(tall){ // phone: the rival sits in a strip above the jar
+    const strip=Math.max(92,Math.min(150,mh-mw/W*H));
+    s=Math.min(mw/W,(mh-strip-4)/H);r=strip/H;
+  }else if(vs){s=Math.min((mw-16)/(W*1.5),mh/H);r=s*.5}
+  scale=size(cv,Math.max(.3,s));
+  if(vs)rscale=size($('rv'),r);
+  if(skins.open||multi.open)draw();
+}
+const ro=new ResizeObserver(fit);
 ro.observe(main);
 
 function at(e){const r=cv.getBoundingClientRect();px=(e.clientX-r.left)/r.width*W;py=(e.clientY-r.top)/r.height*H}
@@ -526,8 +601,8 @@ cv.addEventListener('pointerup',e=>{
 });
 cv.addEventListener('pointercancel',()=>{held=null});
 addEventListener('keydown',e=>{
-  if(e.target.closest&&e.target.closest('button'))return;
-  if(skins.open)return;
+  if(e.target.closest&&e.target.closest('button,input'))return;
+  if(skins.open||multi.open)return;
   const sh=shelf();
   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
     e.preventDefault();keyNav=true;
@@ -535,7 +610,7 @@ addEventListener('keydown',e=>{
   }
   if(e.key===' '||e.key==='Enter'){
     e.preventDefault();
-    if(over){reset();return}
+    if(over){again();return}
     const b=sh[Math.min(sel,sh.length-1)];
     if(b){const[cx,cy]=cen(b);toss(b,cx,cy+80);keyNav=true}
   }
@@ -606,7 +681,192 @@ async function startAds(){
   }catch(e){console.warn('ads off:',e)}
 }
 startAds();
-$('retry').addEventListener('click',reset);
+$('retry').addEventListener('click',again);
+
+// ---- play together: two browsers linked directly (WebRTC through PeerJS). Each side runs its own game and only
+// sends a picture of its jar, so nothing here can touch the other player's game. Web only: the Android app hides the button.
+const PRE='mallangtong-',ABC='ABCDEFGHJKMNPQRSTUVWXYZ23456789',SEND=1/12;
+let peer=null,conn=null,isHost=false,room='',rscale=1,sendT=0,joinT=0,noteT=0;
+const num=(v,a,b)=>typeof v==='number'&&v>=a&&v<=b;
+function note(t){$('note').textContent=t;$('note').hidden=false;clearTimeout(noteT);noteT=setTimeout(()=>{$('note').hidden=true},4000)}
+function msg(t){$('mMsg').textContent=t}
+function showRoom(){$('mHome').hidden=!!room;$('mRoom').hidden=!room;$('roomCode').textContent=room}
+function send(m){if(conn&&conn.open)conn.send(m)}
+
+function hang(){ // drop the room or link; events from the old peer are ignored after this
+  const p=peer;peer=conn=null;room='';clearTimeout(joinT);showRoom();
+  if(p)p.destroy();
+}
+function leave(text){ // match over for good: my own game simply goes on alone
+  hang();vs=null;count=0;document.body.classList.remove('vs');fit();overText();
+  if(text)note(text);
+}
+function fail(text){hang();msg(text)}
+
+async function open(id){
+  hang();
+  const p=peer={destroy(){}}; // placeholder, so closing while the library loads cancels this
+  try{
+    if(!window.Peer)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='peerjs.min.js';s.onload=ok;s.onerror=()=>{s.remove();no()};document.head.append(s)});
+  }catch(e){if(p===peer)fail('연결 기능을 불러오지 못했어요. 인터넷을 확인해 주세요.');return null}
+  if(p!==peer)return null;
+  const q=peer=id?new Peer(id,{debug:0}):new Peer({debug:0});
+  q.on('error',e=>{
+    if(q!==peer||conn)return; // once linked, losing the matchmaking server no longer matters
+    if(e.type==='peer-unavailable')fail('그 코드의 방이 없어요. 코드를 다시 확인해 주세요.');
+    else if(e.type==='unavailable-id'&&!room)host();
+    else if(!room)fail('연결하지 못했어요. 잠시 후 다시 해 주세요.');
+  });
+  // phones drop the socket while the player is in a chat app sending the link: get the same room back
+  q.on('disconnected',()=>{if(q===peer&&room&&!conn)setTimeout(wake,1500)});
+  return q;
+}
+function wake(){if(peer&&room&&!conn&&peer.disconnected&&!peer.destroyed)peer.reconnect()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
+
+async function host(){
+  msg('방을 만드는 중');
+  const code=Array.from(crypto.getRandomValues(new Uint8Array(5)),v=>ABC[v%ABC.length]).join('');
+  const p=await open(PRE+code);if(!p)return;
+  p.on('open',()=>{if(p!==peer||conn)return;room=code;msg('');showRoom()});
+  p.on('connection',c=>c.on('open',()=>{
+    if(p!==peer||conn){c.send({t:'full'});setTimeout(()=>c.close(),500);return}
+    isHost=true;link(c);round(1);
+  }));
+}
+async function join(code){
+  code=code.trim().toUpperCase();
+  if(code.length!==5){msg('방 코드는 다섯 글자예요.');return}
+  if(code===room){msg('내가 만든 방이에요. 코드를 상대에게 보내 주세요.');return}
+  msg('연결하는 중');
+  const p=await open();if(!p)return;
+  joinT=setTimeout(()=>{if(p===peer&&!vs)fail('연결하지 못했어요. 와이파이나 통신망이 막고 있을 수 있어요.')},20000);
+  p.on('open',()=>{
+    if(p!==peer||conn)return;
+    const c=p.connect(PRE+code,{reliable:true,serialization:'json'});
+    c.on('open',()=>{if(p===peer){isHost=false;link(c)}});
+  });
+}
+function link(c){
+  conn=c;
+  c.on('data',d=>{if(c===conn)recv(d)});
+  c.on('close',()=>{if(c===conn)vs?leave('상대가 나갔어요'):fail('연결이 끊겼어요.')});
+}
+function round(n){ // the host picks the round number; pictures from another round are ignored
+  if(isHost)send({t:'start',n});
+  clearTimeout(joinT);
+  vs={n,me:false,you:false,seen:performance.now(),away:false,riv:{skin:0,score:0,combo:0,danger:0,over:false,map:new Map()}};
+  document.body.classList.add('vs');msg('');
+  if(multi.open)multi.close();
+  if(skins.open)skins.close();
+  reset();count=3;fit();overText();cv.focus();
+}
+function again(){
+  if(!vs){reset();return}
+  if(!over||!vs.riv.over||vs.me)return;
+  vs.me=true;send({t:'again',n:vs.n});overText();rematch();
+}
+function rematch(){if(isHost&&vs.me&&vs.you)round(vs.n+1)}
+
+// everything below comes from another person's browser: check every value before using it
+function recv(d){
+  if(!d||typeof d!=='object')return;
+  if(d.t==='full'){fail('이미 두 명이 하고 있는 방이에요.');return}
+  if(d.t==='start'){if(!isHost&&num(d.n,1,1e6)&&(!vs||d.n>vs.n))round(d.n);return}
+  if(!vs)return;
+  vs.seen=performance.now();
+  if(d.t==='p'){vs.away=d.h===true;return}
+  if(d.n!==vs.n)return;
+  if(d.t==='again'){vs.you=true;overText();rematch();return}
+  if(d.t!=='s'||!Array.isArray(d.b)||d.b.length>90)return;
+  const v=vs.riv,was=v.over,map=new Map();
+  if(SKINS[d.k]&&Number.isInteger(d.k))v.skin=d.k;
+  if(num(d.sc,0,1e9))v.score=Math.floor(d.sc);
+  v.combo=num(d.c,0,999)?Math.floor(d.c):0;
+  v.danger=num(d.d,0,1)?d.d:0;v.over=d.o===true;
+  for(const a of d.b){ // [id, level, radius, happy, x,y x10]
+    if(!Array.isArray(a)||a.length!==24||!a.every(n=>num(n,-2000,1e9))||!num(a[1],0,12)||!num(a[2],1,300))continue;
+    const old=v.map.get(a[0]),to=a.slice(4);
+    map.set(a[0],{k:a[1]|0,R:a[2],joy:!!a[3],to,at:old?old.at:to.slice()});
+  }
+  v.map=map;
+  if(v.over!==was)overText();
+}
+function sendState(){
+  if(!vs||!conn||!conn.open)return;
+  sendT=0;
+  if(conn.dataChannel&&conn.dataChannel.bufferedAmount>50000)return; // slow line: skip pictures instead of piling them up
+  send({t:'s',n:vs.n,k:skin,sc:score,c:comboT>0?combo:0,d:Math.min(1,danger/LIMIT),o:over,b:blobs.map(b=>{
+    const a=[b.id,b.k,Math.round(b.R),b.joy>0?1:0];
+    for(let i=0;i<N;i+=2)a.push(Math.round(b.x[i]),Math.round(b.y[i])); // every other outline point is plenty at this size
+    return a;
+  })});
+}
+function vsFrame(dt){
+  sendT+=dt;if(sendT>=SEND)sendState();
+  const c=$('rv').getContext('2d'),v=vs.riv,theme=SKINS[v.skin],ease=Math.min(1,dt*16);
+  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,c.canvas.width,c.canvas.height);c.setTransform(rscale,0,0,rscale,0,0);
+  drawJar(c,theme,v.danger);
+  for(const b of v.map.values()){
+    const p=b.at,n=p.length/2,shape=new Path2D();let cx=0,cy=0;
+    for(let i=0;i<p.length;i++)p[i]+=(b.to[i]-p[i])*ease;
+    const mx=i=>(p[2*i]+p[2*((i+1)%n)])/2,my=i=>(p[2*i+1]+p[2*((i+1)%n)+1])/2;
+    shape.moveTo(mx(n-1),my(n-1));
+    for(let i=0;i<n;i++){shape.quadraticCurveTo(p[2*i],p[2*i+1],mx(i),my(i));cx+=p[2*i]/n;cy+=p[2*i+1]/n}
+    shape.closePath();
+    paintPiece(c,theme,b.k,cx,cy,b.R,shape,false,b.joy,cx,cy);
+  }
+  const quiet=performance.now()-vs.seen>5000;
+  const text=v.over?'끝났어요':quiet?'응답이 없어요':vs.away?'자리 비움':v.combo>1?'콤보 x'+v.combo:'';
+  if($('rivScore').textContent!==String(v.score))$('rivScore').textContent=v.score;
+  if($('rivNote').textContent!==text)$('rivNote').textContent=text;
+}
+function overText(){
+  const btn=$('retry');let title='꽉 찼다!',sub='',label='다시 하기';
+  if(vs){
+    const r=vs.riv;label='다시 대결';
+    if(!r.over)sub='상대가 끝나길 기다리는 중';
+    else{
+      title=score>r.score?'이겼다!':score<r.score?'졌다!':'비겼다!';
+      sub='상대 점수 '+r.score;
+      if(vs.me)label='상대를 기다리는 중';else if(vs.you)sub+=' · 상대가 다시 하재요';
+    }
+  }
+  $('ot').textContent=title;$('overNote').textContent=sub;btn.textContent=label;
+  btn.hidden=!!vs&&!vs.riv.over;btn.disabled=!!vs&&vs.me;
+}
+setInterval(()=>{ // still-here signal; also runs in a background tab, where drawing stops
+  if(!vs)return;
+  send({t:'p',h:document.hidden});
+  if(performance.now()-vs.seen>30000)leave('상대와 연결이 끊겼어요');
+},1000);
+addEventListener('pagehide',()=>{if(peer)peer.destroy()});
+
+$('multiBtn').addEventListener('click',()=>{held=hover=null;if(!peer)msg('');showRoom();multi.showModal();draw()});
+$('multiClose').addEventListener('click',()=>multi.close());
+multi.addEventListener('close',()=>{if(!room&&!vs)hang()}); // closing while still connecting cancels it
+$('hostBtn').addEventListener('click',host);
+$('joinForm').addEventListener('submit',e=>{e.preventDefault();join($('codeIn').value)});
+$('roomClose').addEventListener('click',()=>{hang();msg('')});
+$('leave').addEventListener('click',()=>leave('혼자 하기로 돌아왔어요'));
+$('invite').addEventListener('click',async()=>{
+  const url=location.origin+location.pathname+'#room='+room;
+  try{
+    if(navigator.share&&matchMedia('(pointer:coarse)').matches)await navigator.share({title:'말랑통 같이 하기',url});
+    else{await navigator.clipboard.writeText(url);msg('링크를 복사했어요. 상대에게 보내 주세요.')}
+  }catch(e){if(e.name!=='AbortError')msg(url)}
+});
+function invited(){ // opened from an invite link: fill in the code, joining still takes a tap
+  const m=/^#room=([A-Za-z0-9]{5})$/.exec(location.hash);if(!m||vs)return;
+  history.replaceState(null,'',location.pathname+location.search);
+  $('codeIn').value=m[1].toUpperCase();
+  if(!multi.open)$('multiBtn').click();
+  msg('초대받은 방이에요. 참가를 누르면 시작해요.');
+}
+if(!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())){
+  document.body.classList.add('web');$('multiBtn').hidden=false;
+  addEventListener('hashchange',invited);invited();
+}
 
 reset();requestAnimationFrame(frame);
 }

@@ -294,6 +294,15 @@ function merge(a,b){
   shake=Math.min(14,4+keep.k*1.2);
 }
 
+// true if the outline crosses itself
+function crossed(b){
+  const X=b.x,Y=b.y,o=(a,b,c)=>(X[b]-X[a])*(Y[c]-Y[a])-(Y[b]-Y[a])*(X[c]-X[a]);
+  for(let i=0;i<N;i++)for(let j=i+2;j<N;j++){
+    const c=(i+1)%N,e=(j+1)%N;
+    if(e!==i&&o(i,c,j)*o(i,c,e)<0&&o(j,e,i)*o(j,e,c)<0)return true;
+  }
+  return false;
+}
 function step(h){
   for(const b of blobs){
     b.age+=h;
@@ -324,7 +333,7 @@ function step(h){
     }
     const lam=(Math.PI*b.R*b.R-area(b))/(s||1)*KA;
     for(let i=0;i<N;i++){X[i]+=lam*gx[i];Y[i]+=lam*gy[i]}
-    // shape memory, only while the outline folds over itself (always on, it kills the wobble): pull each point toward its spot on a round ring (best-fit rotation), so a ring that folded over itself untangles
+    // shape memory, only while the outline crosses itself (any more often and it dampens the wobble); fold is the cheap first check: pull each point toward its spot on a round ring (best-fit rotation), so a ring that folded over itself untangles
     let cx=0,cy=0,sc=0,ss=0;
     for(let i=0;i<N;i++){cx+=X[i];cy+=Y[i]}
     cx/=N;cy/=N;
@@ -332,7 +341,7 @@ function step(h){
     const h0=Math.hypot(sc,ss)||1,c0=sc/h0*b.R,s0=ss/h0*b.R;
     let fold=false;
     for(let i=0;i<N&&!fold;i++){const j=(i+1)%N;fold=(X[i]-cx)*(Y[j]-cy)-(X[j]-cx)*(Y[i]-cy)<=0}
-    if(fold)for(let i=0;i<N;i++){X[i]+=(cx+CS[i]*c0-SN[i]*s0-X[i])*KS;Y[i]+=(cy+SN[i]*c0+CS[i]*s0-Y[i])*KS}
+    if(fold&&crossed(b))for(let i=0;i<N;i++){X[i]+=(cx+CS[i]*c0-SN[i]*s0-X[i])*KS;Y[i]+=(cy+SN[i]*c0+CS[i]*s0-Y[i])*KS}
     box(b);
   }
   let gone=false;mcd-=h;
